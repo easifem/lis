@@ -539,7 +539,7 @@ LIS_INT lis_solver_work_vector_compatible(
 {
 	LIS_INT i;
 #ifdef USE_MPI
-	LIS_INT mpi_err,comm_result;
+	int mpi_err,comm_result;
 #endif
 
 	LIS_DEBUG_FUNC_IN;
@@ -730,7 +730,7 @@ lis_solver_work_small_vector_compatible(
 {
 	LIS_INT i;
 #ifdef USE_MPI
-	LIS_INT mpi_err,comm_result;
+	int mpi_err,comm_result;
 #endif
 
 	if( v==NULL || A==NULL || local_n<0 )
@@ -935,7 +935,7 @@ lis_solver_vector_compatible(
 {
 	LIS_INT i;
 #ifdef USE_MPI
-	LIS_INT mpi_err,comm_result;
+	int mpi_err,comm_result;
 #endif
 
 	if( a==NULL || b==NULL )
