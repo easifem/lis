@@ -241,6 +241,7 @@ EXTRA_DIST = test/bench_tracked_allocator.c \
              doc/man/man3/lis_vector_set_values_strided.3 \
              doc/man/man3/lis_vector_set_values_indexed.3 \
              doc/man/man3/lis_vector_set_value_strided.3 \
+             doc/man/man3/lis_vector_set_values_from_vector.3 \
              doc/man/man3/lis_vector_shift.3 \
              doc/man/man3/lis_vector_sum.3 \
              doc/man/man3/lis_vector_swap.3 \
@@ -420,6 +421,7 @@ EXTRA_DIST = test/bench_tracked_allocator.c \
              doc/man/man3/lis_vector_set_values_strided.3f \
              doc/man/man3/lis_vector_set_values_indexed.3f \
              doc/man/man3/lis_vector_set_value_strided.3f \
+             doc/man/man3/lis_vector_set_values_from_vector.3f \
              doc/man/man3/lis_vector_shift.3f \
              doc/man/man3/lis_vector_sum.3f \
              doc/man/man3/lis_vector_swap.3f \
@@ -626,6 +628,7 @@ man_MANS =   doc/man/man1/lsolve.1 \
              doc/man/man3/lis_vector_set_values_strided.3 \
              doc/man/man3/lis_vector_set_values_indexed.3 \
              doc/man/man3/lis_vector_set_value_strided.3 \
+             doc/man/man3/lis_vector_set_values_from_vector.3 \
              doc/man/man3/lis_vector_shift.3 \
              doc/man/man3/lis_vector_sum.3 \
              doc/man/man3/lis_vector_swap.3 \
@@ -792,6 +795,7 @@ man_MANS =   doc/man/man1/lsolve.1 \
              doc/man/man3/lis_vector_set_values_strided.3f \
              doc/man/man3/lis_vector_set_values_indexed.3f \
              doc/man/man3/lis_vector_set_value_strided.3f \
+             doc/man/man3/lis_vector_set_values_from_vector.3f \
              doc/man/man3/lis_vector_xpay.3f \
              doc/man/man3/lis_wtime.3f
 
