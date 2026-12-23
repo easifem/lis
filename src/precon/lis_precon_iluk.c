@@ -2579,7 +2579,7 @@ LIS_INT lis_numerical_fact_bsr(LIS_SOLVER solver, LIS_PRECON precon)
 	LIS_INT	col,jpos,jrow;
 	LIS_INT	*jw;
 	LIS_INT	is,ie,my_rank,nprocs;
-	LIS_SCALAR buf[16];
+	LIS_SCALAR *buf,*bufs;
 	LIS_MATRIX A;
 	LIS_MATRIX_ILU L,U;
 	LIS_MATRIX_DIAG	D;
@@ -2606,11 +2606,20 @@ LIS_INT lis_numerical_fact_bsr(LIS_SOLVER solver, LIS_PRECON precon)
 		LIS_SETERR_MEM(n*sizeof(LIS_INT));
 		return LIS_OUT_OF_MEMORY;
 	}
+	/* work space for one block of each thread */
+	bufs = (LIS_SCALAR *)lis_malloc(nprocs*bs*sizeof(LIS_SCALAR),"lis_numerical_fact_bsr::bufs");
+	if( bufs==NULL )
+	{
+		LIS_SETERR_MEM(nprocs*bs*sizeof(LIS_SCALAR));
+		lis_free(jw);
+		return LIS_OUT_OF_MEMORY;
+	}
 
 	#pragma omp parallel for schedule(static) private(i,j,k,is,ie,my_rank,col,jpos,jrow,buf)
 	for(my_rank=0;my_rank<nprocs;my_rank++)
 	{
 		LIS_GET_ISIE(my_rank,nprocs,nr,is,ie);
+		buf = &bufs[my_rank*bs];
 
 		for(i=is;i<ie;i++) jw[i] = -1;
 
@@ -2717,12 +2726,19 @@ LIS_INT lis_numerical_fact_bsr(LIS_SOLVER solver, LIS_PRECON precon)
 						D->value[9*(nr-1)+8] = 1.0;
 					}
 					break;
+				default:
+					/* the padding of the last block */
+					for(j=n%bnr;j>0&&j<bnr;j++)
+					{
+						D->value[bs*(nr-1)+j*(bnr+1)] = 1.0;
+					}
+					break;
 				}
 			}
 			lis_array_ge(bnr,&D->value[bs*i]);
 		}
 	}
-	lis_free(jw);
+	lis_free2(2,jw,bufs);
 
 	LIS_DEBUG_FUNC_OUT;
 	return LIS_SUCCESS;
@@ -2731,7 +2747,7 @@ LIS_INT lis_numerical_fact_bsr(LIS_SOLVER solver, LIS_PRECON precon)
 	LIS_INT	n,nr;
 	LIS_INT	col,jpos,jrow;
 	LIS_INT	*jw;
-	LIS_SCALAR buf[16];
+	LIS_SCALAR *buf;
 	LIS_MATRIX A;
 	LIS_MATRIX_ILU L,U;
 	LIS_MATRIX_DIAG	D;
@@ -2754,6 +2770,14 @@ LIS_INT lis_numerical_fact_bsr(LIS_SOLVER solver, LIS_PRECON precon)
 	if( jw==NULL )
 	{
 		LIS_SETERR_MEM(n*sizeof(LIS_INT));
+		return LIS_OUT_OF_MEMORY;
+	}
+	/* work space for one block */
+	buf = (LIS_SCALAR *)lis_malloc(bs*sizeof(LIS_SCALAR),"lis_numerical_fact_bsr::buf");
+	if( buf==NULL )
+	{
+		LIS_SETERR_MEM(bs*sizeof(LIS_SCALAR));
+		lis_free(jw);
 		return LIS_OUT_OF_MEMORY;
 	}
 
@@ -2859,11 +2883,18 @@ LIS_INT lis_numerical_fact_bsr(LIS_SOLVER solver, LIS_PRECON precon)
 					D->value[9*(nr-1)+8] = 1.0;
 				}
 				break;
+			default:
+				/* the padding of the last block */
+				for(j=n%bnr;j>0&&j<bnr;j++)
+				{
+					D->value[bs*(nr-1)+j*(bnr+1)] = 1.0;
+				}
+				break;
 			}
 		}
 		lis_array_ge(bnr,&D->value[bs*i]);
 	}
-	lis_free(jw);
+	lis_free2(2,jw,buf);
 
 	LIS_DEBUG_FUNC_OUT;
 	return LIS_SUCCESS;
@@ -2878,7 +2909,7 @@ LIS_INT lis_psolve_iluk_bsr(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X)
 #ifdef _OPENMP
 	LIS_INT i,j,jj,nr,bnr,bs;
 	LIS_INT is,ie,my_rank,nprocs;
-	LIS_SCALAR w[3];
+	LIS_SCALAR *w,*ws;
 	LIS_SCALAR *x;
 	LIS_MATRIX_ILU L,U;
 	LIS_MATRIX_DIAG D;
@@ -2901,11 +2932,20 @@ LIS_INT lis_psolve_iluk_bsr(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X)
 	bs  = bnr*bnr;
 	nprocs = L->factor_blocks>0 ? L->factor_blocks : omp_get_max_threads();
 
+	/* work space for one block of each thread */
+	ws = (LIS_SCALAR *)lis_malloc(nprocs*bnr*sizeof(LIS_SCALAR),"lis_psolve_iluk_bsr::ws");
+	if( ws==NULL )
+	{
+		LIS_SETERR_MEM(nprocs*bnr*sizeof(LIS_SCALAR));
+		return LIS_OUT_OF_MEMORY;
+	}
+
 	lis_vector_copy(B,X);
 	#pragma omp parallel for schedule(static) private(i,j,jj,is,ie,my_rank,w)
 	for(my_rank=0;my_rank<nprocs;my_rank++)
 	{
 		LIS_GET_ISIE(my_rank,nprocs,nr,is,ie);
+		w = &ws[my_rank*bnr];
 
 		for(i=is;i<ie;i++)
 		{
@@ -2940,12 +2980,13 @@ LIS_INT lis_psolve_iluk_bsr(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X)
 			memcpy(&x[bnr*i],w,bnr*sizeof(LIS_SCALAR));
 		}
 	}
+	lis_free(ws);
 
 	LIS_DEBUG_FUNC_OUT;
 	return LIS_SUCCESS;
 #else
 	LIS_INT i,j,jj,nr,bnr,bs;
-	LIS_SCALAR w[9];
+	LIS_SCALAR *w;
 	LIS_SCALAR *b,*x;
 	LIS_MATRIX_ILU L,U;
 	LIS_MATRIX_DIAG D;
@@ -2967,6 +3008,14 @@ LIS_INT lis_psolve_iluk_bsr(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X)
 	nr = solver->A->nr;
 	bnr = solver->A->bnr;
 	bs  = bnr*bnr;
+
+	/* work space for one block */
+	w = (LIS_SCALAR *)lis_malloc(bnr*sizeof(LIS_SCALAR),"lis_psolve_iluk_bsr::w");
+	if( w==NULL )
+	{
+		LIS_SETERR_MEM(bnr*sizeof(LIS_SCALAR));
+		return LIS_OUT_OF_MEMORY;
+	}
 
 	lis_vector_copy(B,X);
 	for(i=0; i<nr; i++)
@@ -2989,6 +3038,7 @@ LIS_INT lis_psolve_iluk_bsr(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X)
 		lis_array_matvec(bnr,&D->value[bs*i],&x[bnr*i],w,LIS_INS_VALUE);
 		memcpy(&x[bnr*i],w,bnr*sizeof(LIS_SCALAR));
 	}
+	lis_free(w);
 
 	LIS_DEBUG_FUNC_OUT;
 	return LIS_SUCCESS;
@@ -3002,7 +3052,7 @@ LIS_INT lis_psolveh_iluk_bsr(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X)
 #ifdef _OPENMP
 	LIS_INT i,j,jj,nr,bnr,bs;
 	LIS_INT is,ie,my_rank,nprocs;
-	LIS_SCALAR w[3];
+	LIS_SCALAR *w,*ws;
 	LIS_SCALAR *x;
 	LIS_MATRIX_ILU L,U;
 	LIS_MATRIX_DIAG D;
@@ -3025,11 +3075,20 @@ LIS_INT lis_psolveh_iluk_bsr(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X)
 	bs  = bnr*bnr;
 	nprocs = L->factor_blocks>0 ? L->factor_blocks : omp_get_max_threads();
 
+	/* work space for one block of each thread */
+	ws = (LIS_SCALAR *)lis_malloc(nprocs*bnr*sizeof(LIS_SCALAR),"lis_psolveh_iluk_bsr::ws");
+	if( ws==NULL )
+	{
+		LIS_SETERR_MEM(nprocs*bnr*sizeof(LIS_SCALAR));
+		return LIS_OUT_OF_MEMORY;
+	}
+
 	lis_vector_copy(B,X);
 	#pragma omp parallel for schedule(static) private(i,j,jj,is,ie,my_rank,w)
 	for(my_rank=0;my_rank<nprocs;my_rank++)
 	{
 		LIS_GET_ISIE(my_rank,nprocs,nr,is,ie);
+		w = &ws[my_rank*bnr];
 
 		for(i=is;i<ie;i++)
 		{
@@ -3064,12 +3123,13 @@ LIS_INT lis_psolveh_iluk_bsr(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X)
 			memcpy(&x[bnr*i],w,bnr*sizeof(LIS_SCALAR));
 		}
 	}
+	lis_free(ws);
 
 	LIS_DEBUG_FUNC_OUT;
 	return LIS_SUCCESS;
 #else
 	LIS_INT i,j,jj,nr,bnr,bs;
-	LIS_SCALAR w[9];
+	LIS_SCALAR *w;
 	LIS_SCALAR *b,*x;
 	LIS_MATRIX_ILU L,U;
 	LIS_MATRIX_DIAG D;
@@ -3092,6 +3152,14 @@ LIS_INT lis_psolveh_iluk_bsr(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X)
 	bnr = solver->A->bnr;
 	bs  = bnr*bnr;
 
+	/* work space for one block */
+	w = (LIS_SCALAR *)lis_malloc(bnr*sizeof(LIS_SCALAR),"lis_psolveh_iluk_bsr::w");
+	if( w==NULL )
+	{
+		LIS_SETERR_MEM(bnr*sizeof(LIS_SCALAR));
+		return LIS_OUT_OF_MEMORY;
+	}
+
 	lis_vector_copy(B,X);
 	for(i=0; i<nr; i++)
 	{
@@ -3113,6 +3181,7 @@ LIS_INT lis_psolveh_iluk_bsr(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X)
 /*		luinv(bnr,&D->value[bs*i],&x[bnr*i],w);
 		memcpy(&x[bnr*i],w,bnr*sizeof(LIS_SCALAR));*/
 	}
+	lis_free(w);
 
 	LIS_DEBUG_FUNC_OUT;
 	return LIS_SUCCESS;
