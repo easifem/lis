@@ -4,7 +4,7 @@
 
 # General Configurations
 
-AC_INIT([lis],[2.1.23],[devel@ssisc.org])
+AC_INIT([lis],[2.2.0],[devel@ssisc.org])
 AC_CONFIG_SRCDIR([src/fortran/lisf_matrix.c])
 AC_CONFIG_AUX_DIR(config)
 AC_CONFIG_MACRO_DIR([m4])
@@ -42,6 +42,18 @@ AC_ARG_ENABLE(longlong, AS_HELP_STRING([--enable-longlong],[enable long long int
 AC_ARG_ENABLE(longdouble, AS_HELP_STRING([--enable-longdouble],[enable long double support [[default=no]]]))
 AC_ARG_ENABLE(complex, AS_HELP_STRING([--enable-complex],[enable complex scalar support [[default=no]]]))
 AC_ARG_ENABLE(test, AS_HELP_STRING([--enable-test],[enable test programs [[default=yes]]]))
+AC_ARG_ENABLE([opencl], AS_HELP_STRING([--enable-opencl],[enable experimental OpenCL FP64 CSR backend [[default=no]]]), [], [enable_opencl=no])
+
+# Opt-in allocation-failure injection for native C regression tests.
+AC_ARG_ENABLE([oom-tests],
+  [AS_HELP_STRING([--enable-oom-tests],
+    [enable native out-of-memory fault injection tests [[default=no]]])],
+  [enable_oom_tests="$enableval"], [enable_oom_tests=no])
+AS_CASE([$enable_oom_tests],
+  [yes], [AC_DEFINE([LIS_TEST_OOM], [1],
+                   [Define to enable the test-only LIS OOM injector])],
+  [no], [],
+  [AC_MSG_ERROR([--enable-oom-tests accepts yes or no])])
 
 AC_MSG_CHECKING([for a library suffix to use])
 AC_ARG_WITH(library-suffix,
@@ -902,6 +914,7 @@ if test "$enable_mpi" = "yes"; then
   F77=$MPIF77
   FC=$MPIFC
   CFLAGS="$CFLAGS -DUSE_MPI"
+  AC_DEFINE([USE_MPI], [1], [Define to 1 to enable MPI.])
   case $ax_cv_f77_compiler_vendor in
     ibm) FCFLAGS="$FCFLAGS -WF,-DUSE_MPI" 
          FFLAGS="$FFLAGS -WF,-DUSE_MPI"
@@ -1116,6 +1129,7 @@ if test "$enable_longlong" = "yes"; then
              ;;
   esac
   CFLAGS="$CFLAGS -D_LONG__LONG"
+  AC_DEFINE([_LONG__LONG], [1], [Define to 1 to use 64-bit LIS indices.])
 
   case $ax_cv_f77_compiler_vendor in
     intel) FFLAGS="$FFLAGS -DLONG__LONG -integer-size 64"
@@ -1146,6 +1160,7 @@ if test "$enable_longdouble" = "yes"; then
              ;;
   esac
   CFLAGS="$CFLAGS -D_LONG__DOUBLE"
+  AC_DEFINE([_LONG__DOUBLE], [1], [Define to 1 to use long double LIS scalars.])
 
   case $ax_cv_f77_compiler_vendor in
     intel) FFLAGS="$FFLAGS -DLONG__DOUBLE -real-size 128"
@@ -1166,6 +1181,7 @@ if test "$enable_complex" = "yes"; then
   AC_DEFINE([USE_COMPLEX], [1], [Define to 1 to enable complex scalar operations.])
   if test -z "$HAVE_COMPLEX_H"; then
     CFLAGS="$CFLAGS -D_COMPLEX"
+    AC_DEFINE([_COMPLEX], [1], [Define to 1 to use complex LIS scalars.])
     FFLAGS="$FFLAGS -DCOMPLEX" 
     FCFLAGS="$FCFLAGS -DCOMPLEX" 
   else
@@ -1278,6 +1294,7 @@ AM_CONDITIONAL([ENABLE_HALF_REAL_DOUBLE],
    test x"$enable_complex" != xyes])
 AM_CONDITIONAL(ENABLE_SSE2, test x$enable_sse2 = xyes)
 AM_CONDITIONAL(DISABLE_TEST, test x$enable_test = xno)
+AM_CONDITIONAL([ENABLE_OOM_TESTS], [test "x$enable_oom_tests" = "xyes"])
 AC_SUBST(enable_mpi)
 AC_SUBST(enable_omp)
 AC_SUBST(enable_saamg)
@@ -1316,8 +1333,33 @@ AC_TYPE_SIZE_T
 
 # Configurations for Library Functions
 
+# Experimental OpenCL backend (real double, 32-bit indices).
+AS_IF([test "x$enable_opencl" = xyes], [
+  AS_IF([test "x$enable_complex" = xyes ||
+         test "x$enable_longdouble" = xyes || test "x$enable_longlong" = xyes],
+    [AC_MSG_ERROR([OpenCL currently requires a real double, 32-bit index build])])
+  AC_MSG_CHECKING([for C11 thread-local storage])
+  AC_LINK_IFELSE([AC_LANG_PROGRAM([[static _Thread_local int lis_tls;]],
+    [[lis_tls = 1; return lis_tls - 1;]])],
+    [AC_MSG_RESULT([yes])],
+    [AC_MSG_RESULT([no])
+     AC_MSG_ERROR([OpenCL solve scopes require C11 thread-local storage])])
+  # No SDK or libOpenCL link required. POSIX dlopen may live in libc or libdl.
+  case "$host_os" in
+    mingw*|msys*) ;;
+    *)
+      AC_CHECK_HEADER([dlfcn.h], [], [AC_MSG_ERROR([dynamic loader header unavailable])])
+      AC_SEARCH_LIBS([dlopen], [dl], [], [AC_MSG_ERROR([dynamic loader unavailable])])
+      ;;
+  esac
+  AC_DEFINE([LIS_ENABLE_OPENCL], [1], [Enable experimental OpenCL CSR backend])
+])
+AM_CONDITIONAL([ENABLE_OPENCL], [test "x$enable_opencl" = xyes])
+
 LIBS="-lm $LIBS"
 
+# Automake 1.18.1 templates reference @FILECMD@.
+AC_SUBST([FILECMD], [file])
 
 # Output
 
@@ -1343,6 +1385,7 @@ DEFS="$DEFSADD $DEFS"
 AC_OUTPUT
 
 echo
+echo "  Build with OpenCL library                  = $enable_opencl"
 echo "  Build with OpenMP library                  = $enable_omp"
 echo "  Build with MPI library                     = $enable_mpi"
 echo "  Enable FORTRAN 77 compatible interface     = $enable_fortran"

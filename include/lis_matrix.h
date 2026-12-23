@@ -27,6 +27,7 @@
 
 #ifndef __LIS_MATRIX_H__
 #define __LIS_MATRIX_H__
+#include <stddef.h>
 
 
 #define LIS_MATRIX_CSR_STR "csr"
@@ -69,6 +70,10 @@ extern "C"
 	extern LIS_INT lis_matrix_DLU_destroy(LIS_MATRIX Amat);
 	extern LIS_INT lis_matrix_unset(LIS_MATRIX A);
 	extern LIS_INT lis_matrix_copy_struct(LIS_MATRIX Ain, LIS_MATRIX Aout);
+#ifdef USE_MPI
+	/* Internal resize used by MPI symmetric diagonal scaling and OOM tests. */
+	extern LIS_INT lis_matrix_scale_expand_diagonal(LIS_MATRIX A, LIS_VECTOR D);
+#endif
 	extern LIS_INT lis_matrix_convert_self(LIS_SOLVER solver);
 	extern LIS_INT lis_matrix_create_scaled_operator(
 	        LIS_MATRIX A, LIS_VECTOR scale, LIS_MATRIX *C);
@@ -180,6 +185,8 @@ extern "C"
 	extern LIS_INT lis_matrix_scale_bsr(LIS_MATRIX A, LIS_SCALAR d[]);
 	extern LIS_INT lis_matrix_scale_symm_bsr(LIS_MATRIX A, LIS_SCALAR d[]);
 	extern LIS_INT lis_matrix_bscale_bsr(LIS_MATRIX A, LIS_MATRIX_DIAG D);
+	/* Internal ABI-neutral callback lookup; workers snapshot it on row-source init. */
+extern LIS_MATRIX_USER_GET_ROWS_BATCH lis_matrix_user_batch_lookup(LIS_MATRIX A);
 	extern LIS_INT lis_matrix_split_bsr(LIS_MATRIX A);
 	extern LIS_INT lis_matrix_merge_bsr(LIS_MATRIX A);
 	extern LIS_INT lis_matrix_solve_bsr(LIS_MATRIX A, LIS_VECTOR B, LIS_VECTOR X, LIS_INT flag);
@@ -335,6 +342,34 @@ extern "C"
 /* ILU             */
 /*******************/
 
+	/* Internal append-only scalar-factor allocator. Each cursor is owned
+	 * by one factor-building thread, rows must be disjoint, and the same
+	 * factor may not mix arena and per-row storage. Destroy after joining.
+	 * Default mode attaches immediately. With deferred=1 the cursor owns
+	 * its private chain until finish; finish every cursor (also on failure)
+	 * before destroying or publishing the factor. Never reuse a finished
+	 * cursor without initialization. */
+	typedef struct {
+		size_t target,capacity,used;
+		LIS_SCALAR *values;
+		LIS_INT *indices;
+		void *head,*tail;
+		LIS_MATRIX_ILU owner;
+		int deferred;
+	} LIS_ILU_ARENA_CURSOR;
+	extern void lis_matrix_ilu_arena_finish(LIS_ILU_ARENA_CURSOR *cursor);
+	extern LIS_INT lis_matrix_ilu_arena_row(LIS_MATRIX_ILU A,
+	    LIS_ILU_ARENA_CURSOR *cursor,LIS_INT row,LIS_INT count);
+	/* Owned compact snapshot; row order is preserved, not re-sorted.
+	 * Output must be zero initialized; use destroy on every successful export. */
+	typedef struct {
+		LIS_INT n,nnz;
+		LIS_INT *ptr,*index;
+		LIS_SCALAR *value;
+	} LIS_ILU_CSR_EXPORT;
+	extern LIS_INT lis_matrix_ilu_export_csr(LIS_MATRIX_ILU A,int upper,
+	    LIS_ILU_CSR_EXPORT *out);
+	extern void lis_matrix_ilu_export_destroy(LIS_ILU_CSR_EXPORT *out);
 	extern LIS_INT lis_matrix_ilu_create(LIS_INT n, LIS_INT bs, LIS_MATRIX_ILU *A);
 	extern LIS_INT lis_matrix_ilu_setCR(LIS_MATRIX_ILU A);
 	extern LIS_INT lis_matrix_ilu_setVR(LIS_MATRIX_ILU A);

@@ -18,6 +18,105 @@ static int fail(const char *msg, int err)
     return 1;
 }
 
+static int check_amg_basis_preparation(LIS_MATRIX A,LIS_SOLVER solver,
+                                       LIS_VECTOR cand[])
+{
+    LIS_VECTOR zero=NULL;
+    LIS_VECTOR input[5];
+    LIS_INT groups[5]={5,7,5,7,3};
+    LIS_AMG_BASIS_DIAGNOSTICS d;
+    LIS_INT i,j,dim,err;
+    LIS_SCALAR dot;
+    int failed=1;
+
+    if(A->nprocs!=1) return 0;
+    if(lis_vector_duplicate(A,&zero) || lis_vector_set_all((LIS_SCALAR)0,zero))
+        goto done;
+    input[0]=cand[0]; input[1]=cand[0]; input[2]=cand[1];
+    input[3]=zero; input[4]=cand[2];
+    err=lis_solver_prepare_amg_coarse_basis(A,solver,5,input,groups,
+                                            (LIS_REAL)1e-12,&d);
+    if(err || d.version!=LIS_AMG_BASIS_DIAGNOSTICS_VERSION ||
+       d.struct_size!=sizeof(d) || d.input_count!=5 || d.group_count!=3 ||
+       d.accepted_count!=3 || d.zero_count!=1 || d.dependent_count!=1 ||
+       lis_solver_get_amg_coarse_basis_dim(solver,&dim) || dim!=3)
+        goto done;
+    for(i=0;i<dim;i++)
+        for(j=0;j<dim;j++)
+        {
+            if(lis_vector_dot(solver->amg_coarse_basis[i],
+                              solver->amg_coarse_basis[j],&dot) ||
+#ifdef _COMPLEX
+               cabs(dot-(i==j?(LIS_SCALAR)1:(LIS_SCALAR)0))>1e-12)
+#else
+               fabs((double)(dot-(i==j?(LIS_SCALAR)1:(LIS_SCALAR)0)))>1e-12)
+#endif
+                goto done;
+        }
+    if(lis_solver_prepare_amg_coarse_basis_ex(A,solver,3,cand,NULL,
+        (LIS_REAL)1e-12,&d,LIS_AMG_BASIS_DIAGNOSTICS_V1_SIZE-1)!=LIS_ERR_ILL_ARG)
+        goto done;
+    if(lis_solver_prepare_amg_coarse_basis(A,solver,3,cand,NULL,
+                (LIS_REAL)1e-12,&d) || d.group_count!=1 ||
+       d.accepted_count!=3)
+        goto done;
+    if(lis_solver_prepare_amg_coarse_basis(A,solver,1,&zero,NULL,
+                (LIS_REAL)1e-12,&d)!=LIS_BREAKDOWN ||
+       d.zero_count!=1 || d.accepted_count!=0 ||
+       lis_solver_get_amg_coarse_basis_dim(solver,&dim) || dim!=3)
+        goto done;
+    if(lis_solver_prepare_amg_coarse_basis(A,solver,1,input,NULL,
+                (LIS_REAL)0,&d)!=LIS_ERR_ILL_ARG ||
+       lis_solver_get_amg_coarse_basis_dim(solver,&dim) || dim!=3)
+        goto done;
+    failed=0;
+done:
+    if(zero) lis_vector_destroy(zero);
+    printf("AMG_BASIS_PREPARATION %s\n",failed?"FAILED":"PASSED");
+    return failed;
+}
+
+static int check_rigid_body_metadata(void)
+{
+    LIS_MATRIX A=NULL;
+    LIS_SOLVER solver=NULL;
+    LIS_AMG_BASIS_DIAGNOSTICS d;
+    const double xyz[9]={0,0,0,1,0,0,0,1,0};
+    const double center[3]={0.25,0.25,0};
+    int64_t nodes[9]={0,0,0,1,1,1,2,2,2};
+    int32_t axes[9]={0,1,2,0,1,2,0,1,2};
+    LIS_INT i,dim;
+    int failed=1;
+    if(lis_matrix_create(LIS_COMM_WORLD,&A) || lis_matrix_set_size(A,0,9))goto done;
+    if(A->nprocs!=1){failed=0;goto done;}
+    for(i=0;i<9;i++)
+        if(lis_matrix_set_value(LIS_INS_VALUE,i,i,(LIS_SCALAR)1,A))goto done;
+    if(lis_matrix_set_type(A,LIS_MATRIX_CSR) || lis_matrix_assemble(A) ||
+       lis_solver_create(&solver))goto done;
+    if(lis_solver_prepare_amg_rigid_body_basis(A,solver,3,xyz,nodes,axes,
+         center,(LIS_REAL)1e-12,&d) || d.input_count!=6 || d.accepted_count!=6 ||
+       lis_solver_get_amg_coarse_basis_dim(solver,&dim) || dim!=6)goto done;
+    nodes[8]=3;
+    if(lis_solver_prepare_amg_rigid_body_basis(A,solver,3,xyz,nodes,axes,
+         NULL,(LIS_REAL)1e-12,&d)!=LIS_ERR_ILL_ARG ||
+       lis_solver_get_amg_coarse_basis_dim(solver,&dim) || dim!=6)goto done;
+    nodes[8]=2;
+    /* Restrict to two nodes on the x axis: rotation around x vanishes. */
+    axes[6]=axes[7]=axes[8]=LIS_AMG_DOF_EXCLUDED;
+    if(lis_solver_prepare_amg_rigid_body_basis(A,solver,3,xyz,nodes,axes,
+         NULL,(LIS_REAL)1e-12,&d) || d.accepted_count!=5 || d.zero_count!=1)goto done;
+    for(i=0;i<9;i++)axes[i]=LIS_AMG_DOF_EXCLUDED;
+    if(lis_solver_prepare_amg_rigid_body_basis(A,solver,3,xyz,nodes,axes,
+         NULL,(LIS_REAL)1e-12,&d)!=LIS_BREAKDOWN ||
+       lis_solver_get_amg_coarse_basis_dim(solver,&dim) || dim!=5)goto done;
+    failed=0;
+done:
+    if(solver)lis_solver_destroy(solver);
+    if(A)lis_matrix_destroy(A);
+    printf("AMG_RIGID_BODY_METADATA %s\n",failed?"FAILED":"PASSED");
+    return failed;
+}
+
 int main(int argc, char *argv[])
 {
     LIS_MATRIX A = NULL;
@@ -30,6 +129,7 @@ int main(int argc, char *argv[])
 
     err = lis_initialize(&argc,&argv);
     if(err) return fail("lis_initialize",err);
+    if(check_rigid_body_metadata()){lis_finalize();return 1;}
 
     err = lis_matrix_create(LIS_COMM_WORLD,&A);
     if(err) return fail("matrix_create",err);
@@ -92,6 +192,9 @@ int main(int argc, char *argv[])
         (int)diag.independent_count,
         (int)diag.exact_count,
         (int)diag.near_count);
+
+    if(check_amg_basis_preparation(A,solver,cand))
+        return fail("AMG basis preparation",1);
 
     lis_solver_destroy(solver);
     solver = NULL;

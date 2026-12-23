@@ -27,7 +27,44 @@
 #ifndef __LIS_H__
 #define __LIS_H__
 
-#ifdef HAVE_CONFIG_H
+/* External clients may opt into the configuration installed alongside
+ * this header, without borrowing their own project's HAVE_CONFIG_H.
+ * Use matching include/library prefixes and compiler/MPI flags. */
+#if defined(LIS_USE_INSTALLED_CONFIG)
+/* Do not export Autoconf package identity into the consumer's namespace. */
+#if defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER)
+#pragma push_macro("PACKAGE")
+#undef PACKAGE
+#pragma push_macro("PACKAGE_BUGREPORT")
+#undef PACKAGE_BUGREPORT
+#pragma push_macro("PACKAGE_NAME")
+#undef PACKAGE_NAME
+#pragma push_macro("PACKAGE_STRING")
+#undef PACKAGE_STRING
+#pragma push_macro("PACKAGE_TARNAME")
+#undef PACKAGE_TARNAME
+#pragma push_macro("PACKAGE_URL")
+#undef PACKAGE_URL
+#pragma push_macro("PACKAGE_VERSION")
+#undef PACKAGE_VERSION
+#pragma push_macro("VERSION")
+#undef VERSION
+#pragma push_macro("LT_OBJDIR")
+#undef LT_OBJDIR
+#endif
+#include "lis_config.h"
+#if defined(__GNUC__) || defined(__clang__) || defined(_MSC_VER)
+#pragma pop_macro("LT_OBJDIR")
+#pragma pop_macro("VERSION")
+#pragma pop_macro("PACKAGE_VERSION")
+#pragma pop_macro("PACKAGE_URL")
+#pragma pop_macro("PACKAGE_TARNAME")
+#pragma pop_macro("PACKAGE_STRING")
+#pragma pop_macro("PACKAGE_NAME")
+#pragma pop_macro("PACKAGE_BUGREPORT")
+#pragma pop_macro("PACKAGE")
+#endif
+#elif defined(HAVE_CONFIG_H)
 #include "lis_config.h"
 #else
 #ifdef HAVE_CONFIG_WIN_H
@@ -36,6 +73,9 @@
 #endif
 
 #include <math.h>
+#include "lis_abi.h"
+#include <stdint.h>
+#include <stddef.h>
 
 #ifdef __cplusplus
 #undef HAVE_COMPLEX_H
@@ -43,7 +83,7 @@ extern "C" {
 #endif
 
 /**************************************/
-#define LIS_VERSION	"2.1.23"
+#define LIS_VERSION	"2.2.0"
 /**************************************/
 #include <stdio.h>
 #ifdef USE_COMPLEX
@@ -122,7 +162,7 @@ extern "C" {
 #define LIS_EOPTIONS_SWITCH_MAXITER 11
 #define LIS_EOPTIONS_RVAL 12
 
-#define LIS_PARAMS_LEN 16
+#define LIS_PARAMS_LEN 17
 #define LIS_PARAMS_RESID LIS_OPTIONS_LEN+0
 #define LIS_PARAMS_OMEGA LIS_OPTIONS_LEN+1
 #define LIS_PARAMS_RELAX LIS_OPTIONS_LEN+2
@@ -139,6 +179,7 @@ extern "C" {
 #define LIS_PARAMS_RESID_WEIGHT LIS_OPTIONS_LEN+13
 #define LIS_PARAMS_SAAMG_THETA LIS_OPTIONS_LEN+14
 #define LIS_PARAMS_ILU_PIVOT_TOL LIS_OPTIONS_LEN+15
+#define LIS_PARAMS_ILUTRAS_BUDGET LIS_OPTIONS_LEN+16
 
 #define LIS_EPARAMS_LEN 3
 #define LIS_EPARAMS_RESID LIS_EOPTIONS_LEN+0
@@ -264,6 +305,11 @@ extern "C" {
 #define LIS_PRECISION_QUAD 1
 #define LIS_PRECISION_SWITCH 2
 
+/* ILUTP mode, independent of solver arithmetic. */
+#define LIS_ILUTP_OFF         0
+#define LIS_ILUTP_FP64        1
+#define LIS_ILUTP_FP32        2
+
 /*
  * Storage precision policy for supported preconditioners.
  *
@@ -285,7 +331,7 @@ extern "C" {
 #define LIS_PRECONNAME_MAX 10
 #define LIS_PRECON_REGISTER_MAX 10
 
-#define LIS_PRECON_TYPE_LEN 13
+#define LIS_PRECON_TYPE_LEN 16
 #define LIS_PRECON_TYPE_NONE 0
 #define LIS_PRECON_TYPE_JACOBI 1
 #define LIS_PRECON_TYPE_ILU 2
@@ -299,6 +345,9 @@ extern "C" {
 #define LIS_PRECON_TYPE_BJACOBI 10
 #define LIS_PRECON_TYPE_ADDS 11
 #define LIS_PRECON_TYPE_MFAMG 12
+#define LIS_PRECON_TYPE_MFAMG_ILUTP 13
+#define LIS_PRECON_TYPE_KKT 14
+#define LIS_PRECON_TYPE_ILUTRAS 15
 #define LIS_PRECON_TYPE_USERDEF LIS_PRECON_TYPE_LEN
 
 /* Sequence policy selection. */
@@ -313,6 +362,7 @@ extern "C" {
 #define LIS_SEQUENCE_PRECON_REFRESH_SAFE 0
 #define LIS_SEQUENCE_PRECON_REFRESH_FROZEN_PATTERN 1
 #define LIS_SEQUENCE_PRECON_REFRESH_JACOBI_NUMERIC 2
+#define LIS_SEQUENCE_PRECON_REFRESH_ADAPTIVE_ILUTP 3
 
 #define LIS_MATRIX_ASSEMBLING 0
 #define LIS_MATRIX_CSR 1
@@ -687,6 +737,22 @@ typedef LIS_INT (*LIS_MATRIX_USER_GET_ROW)(void *user_data,
                                            LIS_INT *cols,
                                            LIS_SCALAR *vals);
 
+/* Optional batched USER row callback. Called first with cols=vals=NULL
+ * and nnz_capacity=0 to return relative offsets[0..end-begin], where
+ * offsets[0]=0 and offsets[last]=required NNZ. The fill call receives
+ * capacity>=required and must reproduce the same offsets and entries.
+ * Rows and columns are zero-based; column IDs are global. Callback state
+ * must remain stable throughout a query/fill pair.
+ * CRITICAL: the batch callback and the required single-row callback must
+ * return the same mathematical matrix for every row, as either may be used
+ * within an operation (e.g. for locality or allocation fallback). Do not
+ * replace callbacks, destroy A or change its values during an operation.
+ */
+typedef LIS_INT (*LIS_MATRIX_USER_GET_ROWS_BATCH)(
+    void *user_data, LIS_INT begin, LIS_INT end,
+    LIS_INT *offsets, LIS_INT nnz_capacity,
+    LIS_INT *cols, LIS_SCALAR *vals);
+
 #define LIS_MATRIX_OPTION_LEN 10
 
 struct LIS_MATRIX_CORE_STRUCT
@@ -837,6 +903,7 @@ struct LIS_MATRIX_STRUCT
 
 	/* CSR ptr/index/value are borrowed from the application. */
 	LIS_INT csr_external;
+
 };
 typedef struct LIS_MATRIX_STRUCT *LIS_MATRIX;
 
@@ -851,6 +918,8 @@ struct LIS_MATRIX_ILU_STRUCT
 	LIS_INT **index;
 	LIS_SCALAR **value;
 	LIS_SCALAR ***values;
+	void *chunk;
+	LIS_INT factor_blocks; /* logical OpenMP partition, zero for legacy factors */
 };
 typedef struct LIS_MATRIX_ILU_STRUCT *LIS_MATRIX_ILU;
 
@@ -895,6 +964,31 @@ struct LIS_PRECON_STRUCT
 	 * Kept at the end of LIS_PRECON_STRUCT.
 	 */
 	LIS_HALF_ILU half;
+	struct LIS_ILUT_RAS_STRUCT *ilut_ras;
+
+	/* Optional serial ILUT symmetric RCM ordering and row equilibration. */
+	LIS_INT *ilut_perm;          /* new index -> original index */
+	LIS_SCALAR *ilut_row_scale; /* factor-space row weights */
+	LIS_VECTOR ilut_work_b, ilut_work_x;
+	LIS_INT ilut_apply_active;
+	/* ILUTP: factor-space column position -> original factor-space col. */
+	LIS_INT *ilutp_colperm;
+	LIS_INT ilutp_swap_count; /* number of dynamic column pivot swaps */
+	/* Optional column maximum scaling before ILUT/ILUTP pivoting. */
+	LIS_SCALAR *ilut_col_scale;
+	/* Built-in symbolic full-LU state; never uses public user_data. */
+	LIS_INT ilutp_symbolic_factor;
+	LIS_INT ilutp_symbolic_valid;
+	struct LIS_ILUTP_REUSE_STRUCT *ilutp_reuse;
+	/* Optional packed ILUTP numeric rows; index pattern and D remain FP64. */
+	float *ilutp_fp32_l, *ilutp_fp32_u;
+	/* Built-in saddle-point preconditioner owns an immutable snapshot. */
+	struct LIS_KKT_STRUCT *kkt;
+
+	LIS_INT *bptr;
+	LIS_INT *bindex;
+	LIS_INT *rptr;
+	LIS_INT *rindex;
 };
 typedef struct LIS_PRECON_STRUCT *LIS_PRECON;
 
@@ -970,6 +1064,10 @@ struct LIS_SOLVER_STRUCT
 	LIS_INT near_nullspace_dim;
 	/* MFAMG block size; 1 preserves weighted Jacobi. */
 	LIS_INT mfamg_block_size;
+	/* 0 = historical 2-node fine aggregates; 2..4 = opt-in mode factor. */
+	LIS_INT mfamg_fine_agg_factor;
+	/* MFAMG V-cycle pre/post smoother passes, 1 (default) to 3. */
+	LIS_INT mfamg_vcycle_smooth_steps;
 	LIS_NEAR_NULLSPACE_COARSE near_nullspace_coarse;
 	/* Persistent GCRO-DR recycle state. */
 	LIS_VECTOR *recycle_u;
@@ -1088,6 +1186,60 @@ struct LIS_SOLVER_STRUCT
 	 */
 	LIS_INT precon_half_mode;
 	LIS_INT sequence_precon_half_mode;
+	/* Appended to preserve the offsets of all preexisting solver fields. */
+	LIS_INT mfamg_deep_sibling_merge;
+
+	/* Opt-in ILUT local reordering / row equilibration, off by default. */
+	LIS_INT ilut_rcm;
+	LIS_INT ilut_row_scale;
+	LIS_INT sequence_precon_ilut_rcm;
+	LIS_INT sequence_precon_ilut_row_scale;
+	LIS_INT ilut_ras_overlap;
+	LIS_INT ilut_ras_domains;
+	LIS_INT ilut_schur;
+	LIS_INT sequence_precon_ilut_ras_overlap;
+	LIS_INT sequence_precon_ilut_ras_domains;
+	LIS_INT sequence_precon_ilut_schur;
+	/* ILUTP mode: 0 off, 1 FP64, 2 packed FP32 L/U. Tau defaults 0.5. */
+	LIS_INT ilutp_enabled;
+	LIS_REAL ilutp_threshold;
+	LIS_INT sequence_precon_ilutp_enabled;
+	LIS_REAL sequence_precon_ilutp_threshold;
+	/* Opt-in complete-fill column-pivoted LU, never the ILUT default. */
+	LIS_INT ilutp_full;
+	LIS_INT ilutp_full_limit; /* L+U nonzeros, 0 means auto budget */
+	LIS_INT sequence_precon_ilutp_full;
+	LIS_INT sequence_precon_ilutp_full_limit;
+	/* Opt-in two-sided row/column equilibration for ILUT and ILUTP. */
+	LIS_INT ilut_equil;
+	LIS_INT sequence_precon_ilut_equil;
+
+	/* Opt-in CA-MFAMG: solver-owned local DOF partition labels. */
+	LIS_INT mfamg_contact_aware;
+	LIS_INT *mfamg_contact_partition;
+	LIS_INT mfamg_contact_partition_n;
+	LIS_INT sequence_precon_mfamg_contact_aware;
+	/* Independent interpolation modes, appended to preserve existing offsets. */
+	LIS_VECTOR *amg_coarse_basis;
+	LIS_INT amg_coarse_basis_dim;
+	/* Configuration snapshot of the hierarchy construction controls. */
+	LIS_INT sequence_precon_mfamg_block_size;
+	LIS_INT sequence_precon_mfamg_fine_agg_factor;
+	LIS_INT sequence_precon_mfamg_vcycle_smooth_steps;
+	LIS_INT sequence_precon_mfamg_deep_sibling_merge;
+	/* Opt-in symbolic complete-fill LU; appended, existing offsets unchanged. */
+	LIS_INT ilutp_symbolic, ilutp_md, ilutp_reuse;
+	LIS_INT sequence_precon_ilutp_symbolic, sequence_precon_ilutp_md, sequence_precon_ilutp_reuse;
+	/* Contiguous KKT field split and Schur variant (0 diagonal, 1 lower, 2 SGS/dense). */
+	LIS_INT kkt_primal, kkt_triangular;
+	LIS_INT sequence_precon_kkt_primal, sequence_precon_kkt_triangular;
+	/* Optional AUTO MFAMG reuse policy, independent of manual max age. */
+	LIS_INT sequence_mfamg_max_age, sequence_mfamg_iteration_budget;
+	/* Opt-in symmetric two-sided near-nullspace correction. */
+	LIS_INT near_nullspace_balanced;
+	/* Experimental per-solver setup policy, appended to preserve offsets. */
+	LIS_INT ilut_ras_view, mfamg_galerkin_cache_mib;
+	LIS_INT sequence_precon_ilut_ras_view, sequence_precon_mfamg_galerkin_cache_mib;
 };
 typedef struct LIS_SOLVER_STRUCT *LIS_SOLVER;
 
@@ -1185,8 +1337,69 @@ struct LIS_ESOLVER_STRUCT
         LIS_INT krylov_allow_semidefinite;
         LIS_INT krylov_hard_locking;
         char krylov_which[3];
+        /* Diagnostic bits from the last inverse recovery invocation:
+         * 1 = base inner solve, 2 = +delta inner solve,
+         * 4 = -delta inner solve, 8 = both perturbations exhausted.
+         * A non-converged outer iteration alone cannot set bit 8. */
+        LIS_INT inverse_recovery_shift_mask;
 };
 typedef struct LIS_ESOLVER_STRUCT *LIS_ESOLVER;
+
+/* Compile-time client description, NOT a query of the linked library.
+ * Compare with lis_abi_get_info before passing LIS objects across the
+ * ABI. Exact size checks catch many, not all, public layout mismatches. */
+#if defined(_MSC_VER)
+#define LIS_ABI_INLINE __inline
+#elif defined(__GNUC__) || defined(__clang__)
+#define LIS_ABI_INLINE __inline__
+#elif defined(__cplusplus) || (defined(__STDC_VERSION__) && __STDC_VERSION__>=199901L)
+#define LIS_ABI_INLINE inline
+#else
+#define LIS_ABI_INLINE
+#endif
+static LIS_ABI_INLINE void lis_abi_get_client_info(LIS_ABI_INFO *info)
+{
+    const uint16_t endian_probe=1;
+    if(!info) return;
+    info->version=LIS_ABI_INFO_VERSION;
+    info->struct_size=(uint32_t)sizeof(*info);
+    info->lis_int_bytes=(uint32_t)sizeof(LIS_INT);
+    info->lis_scalar_bytes=(uint32_t)sizeof(LIS_SCALAR);
+    info->lis_real_bytes=(uint32_t)sizeof(LIS_REAL);
+#ifdef _COMPLEX
+    info->scalar_kind=LIS_ABI_SCALAR_COMPLEX;
+#else
+    info->scalar_kind=LIS_ABI_SCALAR_REAL;
+#endif
+    info->flags=0;
+#ifdef USE_MPI
+    info->flags|=LIS_ABI_FLAG_MPI;
+#endif
+#ifdef _OPENMP
+    info->flags|=LIS_ABI_FLAG_OPENMP;
+#endif
+#ifdef USE_QUAD_PRECISION
+    info->flags|=LIS_ABI_FLAG_QUAD_SOLVER;
+#endif
+#ifdef _LONG__DOUBLE
+    info->flags|=LIS_ABI_FLAG_LONG_DOUBLE;
+#endif
+#if defined(_COMPLEX) && defined(_LONG__DOUBLE) && defined(HAVE_QUADMATH_H)
+    info->flags|=LIS_ABI_FLAG_FLOAT128;
+#endif
+    info->reserved=0;
+    info->pointer_bytes=(uint32_t)sizeof(void *);
+    info->endianness=*((const unsigned char *)&endian_probe)?
+        LIS_ABI_ENDIAN_LITTLE:LIS_ABI_ENDIAN_BIG;
+    info->comm_bytes=(uint32_t)sizeof(LIS_Comm);
+    info->vector_struct_bytes=(uint32_t)sizeof(struct LIS_VECTOR_STRUCT);
+    info->matrix_struct_bytes=(uint32_t)sizeof(struct LIS_MATRIX_STRUCT);
+    info->precon_struct_bytes=(uint32_t)sizeof(struct LIS_PRECON_STRUCT);
+    info->solver_struct_bytes=(uint32_t)sizeof(struct LIS_SOLVER_STRUCT);
+    info->esolver_struct_bytes=(uint32_t)sizeof(struct LIS_ESOLVER_STRUCT);
+}
+#undef LIS_ABI_INLINE
+
 
 struct LIS_CONV_OPTIONS_STRUCT
 {
@@ -1362,6 +1575,9 @@ extern LIS_INT lis_vector_export_real64_tolerant(
 	extern LIS_INT lis_matrix_set_user_row_thread_safe(
 	                                   LIS_MATRIX A,
 	                                   LIS_INT thread_safe);
+    /* USER batch rows are opt-in, independent of the single-row callback. */
+    extern LIS_INT lis_matrix_set_user_rows_batch(
+        LIS_MATRIX A,LIS_MATRIX_USER_GET_ROWS_BATCH get_rows_batch);
 	extern LIS_INT lis_matrix_get_user_row(
 	                                   LIS_MATRIX A,
 	                                   LIS_INT local_row,
@@ -1399,6 +1615,70 @@ extern LIS_INT lis_vector_export_real64_tolerant(
 	extern LIS_INT lis_matrix_set_value_csr(LIS_INT flag, LIS_INT i, LIS_INT j, LIS_SCALAR value, LIS_MATRIX A);
 	extern LIS_INT lis_matrix_psd_set_value_csr(LIS_INT flag, LIS_INT i, LIS_INT j, LIS_SCALAR value, LIS_MATRIX A);  
 	extern LIS_INT lis_matrix_set_csr(LIS_INT nnz, LIS_INT *row, LIS_INT *index, LIS_SCALAR *value, LIS_MATRIX A);
+    /* Streaming CSR union: subset updates old values; growth returns a
+     * newly owned replacement and leaves old intact. Before destroying old,
+     * reset any solver sequence that retains it. Matrix generations are
+     * object-local, not lifetime identifiers. See ilutp-symbolic.md. */
+	extern LIS_INT lis_matrix_csr_union_step(LIS_MATRIX old,LIS_MATRIX current,LIS_INT limit,LIS_MATRIX *replacement,LIS_INT *added);
+    /* Fixed-pattern affine CSR plan; owns the returned matrix and scratch.
+     * Operands are borrowed and their structure must remain unchanged.
+     * Real double, int32, non-MPI, sorted assembled unsplit CSR only.
+     * Reset/destroy dependent solver state before destroying the plan.
+     * See parametric-csr.md for lifetime and update constraints. */
+    #define LIS_CSR_AFFINE_MAX_TERMS 8
+    typedef struct LIS_CSR_AFFINE_STRUCT *LIS_CSR_AFFINE;
+    extern LIS_INT lis_csr_affine_create(LIS_INT count, LIS_MATRIX operands[],
+        const LIS_SCALAR coefficients[], LIS_INT entry_limit,
+        LIS_CSR_AFFINE *plan, LIS_MATRIX *matrix);
+    extern LIS_INT lis_csr_affine_update(LIS_CSR_AFFINE plan,
+        const LIS_SCALAR coefficients[]);
+    extern void lis_csr_affine_destroy(LIS_CSR_AFFINE plan);
+
+    /* Opt-in Ruiz equilibration and physical solve certification.
+     * Original A and b are unchanged. x is published only on success.
+     * Real double, int32, non-MPI, sorted assembled CSR.
+     * See ruiz-scaling.md for the solver and storage restrictions. */
+    typedef struct LIS_RUIZ_REPORT_STRUCT {
+        LIS_INT sweeps, solver_status, iterations;
+        LIS_REAL norm_ratio, physical_residual, backward_error;
+    } LIS_RUIZ_REPORT;
+    extern LIS_INT lis_solve_ruiz(LIS_MATRIX A,LIS_VECTOR b,LIS_VECTOR x,
+        LIS_INT symmetric,LIS_INT max_sweeps,LIS_REAL equil_tol,
+        LIS_REAL physical_tol,char *solver_options,LIS_RUIZ_REPORT *report);
+
+    /* Opt-in bounded native fallback. Each stage has its own solver options
+     * and private copy of A and b. x is published only on certification.
+     * Supported: real double, int32, non-MPI, sorted assembled CSR.
+     * Iteration budget is reserved per attempt, not a time or memory limit. */
+    #define LIS_FALLBACK_MAX_STAGES 8
+    typedef struct LIS_FALLBACK_STAGE_STRUCT {
+        char *options;
+        LIS_INT maxiter;
+    } LIS_FALLBACK_STAGE;
+    typedef struct LIS_FALLBACK_ATTEMPT_STRUCT {
+        LIS_INT budget, iterations, api_status, solver_status;
+        LIS_REAL physical_residual;
+    } LIS_FALLBACK_ATTEMPT;
+    typedef struct LIS_FALLBACK_REPORT_STRUCT {
+        LIS_INT attempts, reserved_iterations, accepted_stage;
+        LIS_FALLBACK_ATTEMPT attempt[LIS_FALLBACK_MAX_STAGES];
+    } LIS_FALLBACK_REPORT;
+    extern LIS_INT lis_solve_fallback(LIS_MATRIX A,LIS_VECTOR b,LIS_VECTOR x,
+        LIS_INT count,const LIS_FALLBACK_STAGE stages[],LIS_INT iteration_budget,
+        LIS_REAL physical_tol,LIS_FALLBACK_REPORT *report);
+
+    /* C-array adapter for the same certified fallback engine. Copies RHS
+     * before solving; rhs==solution is supported. The solution is unchanged
+     * unless certification and real64 export both succeed. Arrays have
+     * length elements and must not overlap matrix storage or report.
+     * Report is unchanged on wrapper preflight/allocation/import failure;
+     * once fallback starts its normal diagnostic contract applies.
+     * No additional solver, precision or format support is introduced. */
+    extern LIS_INT lis_solve_fallback_real64(LIS_MATRIX A,
+        const double *rhs,double *solution,LIS_INT length,
+        LIS_INT count,const LIS_FALLBACK_STAGE stages[],LIS_INT iteration_budget,
+        LIS_REAL physical_tol,LIS_FALLBACK_REPORT *report);
+
     /*
      * Attach application-owned CSR storage.
      * LIS borrows ptr, index, and value and never frees those arrays.
@@ -1512,7 +1792,28 @@ extern LIS_INT lis_vector_export_real64_tolerant(
 	extern LIS_INT lis_solver_get_rhs_compatibility_tolerance(
 	    LIS_SOLVER solver, LIS_REAL *tolerance);
 	extern LIS_INT lis_solver_set_near_nullspace(LIS_SOLVER solver, LIS_INT nvec, LIS_VECTOR vectors[]);
+	/* 0: existing correction, 1: balanced SPD Jacobi correction. */
+	extern LIS_INT lis_solver_set_near_nullspace_balanced(LIS_SOLVER solver, LIS_INT enabled);
+	/* Equal labels may aggregate; differing labels define contact boundaries. */
+	extern LIS_INT lis_solver_set_mfamg_contact_partition(LIS_SOLVER solver,
+		LIS_INT nlocal, const LIS_INT *partition);
 	extern LIS_INT lis_solver_clear_near_nullspace(LIS_SOLVER solver);
+	/* Optional MFAMG interpolation basis. Copies caller vectors independently
+	 * of mathematical near-nullspace. With no explicit basis, MFAMG retains
+	 * its historical near-nullspace fallback. An explicit basis is not
+	 * deflation. Changes reset reusable sequence state; identical serial
+	 * default-precision vectors are a no-op. Retire caller-owned
+	 * preconditioners before changing the basis. nvec=0 clears it. */
+	extern LIS_INT lis_solver_set_amg_coarse_basis(LIS_SOLVER solver,
+		LIS_INT nvec, LIS_VECTOR vectors[]);
+	extern LIS_INT lis_solver_clear_amg_coarse_basis(LIS_SOLVER solver);
+	/* Dimension of the explicit basis, not the legacy fallback. */
+	extern LIS_INT lis_solver_get_amg_coarse_basis_dim(LIS_SOLVER solver,
+		LIS_INT *dim);
+	/* Copy one explicit mode to an already allocated compatible vector.
+	 * Zero-based index. Never exposes borrowed solver-owned storage. */
+	extern LIS_INT lis_solver_copy_amg_coarse_basis_vector(LIS_SOLVER solver,
+		LIS_INT index,LIS_VECTOR out);
 	extern LIS_INT lis_solver_set_gcrodr_recycle(
 		LIS_SOLVER solver, LIS_INT dim,
 		LIS_REAL keep_quality, LIS_REAL reject_quality);
@@ -1555,6 +1856,8 @@ extern LIS_INT lis_vector_export_real64_tolerant(
 	extern LIS_INT lis_solver_set_num_threads(LIS_SOLVER solver, LIS_INT num_threads);
 	extern LIS_INT lis_solver_get_num_threads(LIS_SOLVER solver, LIS_INT *num_threads);
 	extern LIS_INT lis_solver_set_sequence_precon_max_age(LIS_SOLVER solver, LIS_INT max_age);
+	/* (0,0) disables; positive values enable bounded adaptive MFAMG reuse. */
+	extern LIS_INT lis_solver_set_sequence_mfamg_adaptive(LIS_SOLVER solver, LIS_INT max_age, LIS_INT iteration_budget);
 	extern LIS_INT lis_solver_get_sequence_precon_max_age(LIS_SOLVER solver, LIS_INT *max_age);
 	extern LIS_INT lis_solver_get_sequence_precon_age(LIS_SOLVER solver, LIS_INT *age);
         extern LIS_INT lis_solver_get_rhistory(LIS_SOLVER solver, LIS_VECTOR v);
@@ -1563,11 +1866,71 @@ extern LIS_INT lis_vector_export_real64_tolerant(
 /*NEH support for extended "solve_kernel" workflow*/
     extern LIS_INT lis_solver_set_matrix(LIS_MATRIX A, LIS_SOLVER solver);
 	extern LIS_INT lis_solve(LIS_MATRIX A, LIS_VECTOR b, LIS_VECTOR x, LIS_SOLVER solver);
+        /* Unpreconditioned block CG for real SPD systems. All diagnostics
+         * are caller-owned; scalar_steps and relative_residual have nrhs entries.
+         * A rejected opt-in OpenCL trial leaves the original iterate and full
+         * CPU maxiter budget intact; total work may exceed maxiter. */
+        #define LIS_BLOCK_CG_MAX_RHS 16
+        extern LIS_INT lis_solve_block_cg(
+            LIS_MATRIX A, LIS_INT nrhs, LIS_VECTOR b[], LIS_VECTOR x[],
+            LIS_INT maxiter, LIS_REAL tol, LIS_INT *block_steps,
+            LIS_INT scalar_steps[], LIS_REAL relative_residual[]);
+        /* Block PCG with a fixed, finite, strictly positive inverse diagonal.
+         * Same layout, physical residual and iteration budget as Block CG.
+         * invdiag is borrowed read-only and must not overlap any solution. */
+        extern LIS_INT lis_solve_block_pcg_diag(
+            LIS_MATRIX A, LIS_INT nrhs, LIS_VECTOR b[], LIS_VECTOR x[],
+            LIS_VECTOR invdiag, LIS_INT maxiter, LIS_REAL tol, LIS_INT *block_steps,
+            LIS_INT scalar_steps[], LIS_REAL relative_residual[]);
+        /* Restarted flexible block GMRES. Optional callback writes z=M_j^-1 v;
+         * the global zero-based direction index is passed to the callback.
+         * A rejected speculative OpenCL trial leaves the original iterate
+         * and the full CPU direction budget intact; total work may exceed
+         * max_directions. A successful CPU/device result is certified. */
+        #define LIS_BLOCK_FGMRES_MAX_RHS 8
+        #define LIS_BLOCK_FGMRES_MAX_RESTART 64
+        typedef LIS_INT (*LIS_BLOCK_FGMRES_PRECON)(LIS_INT direction,
+            LIS_VECTOR v, LIS_VECTOR z, void *user_data);
+        extern LIS_INT lis_solve_block_fgmres(
+            LIS_MATRIX A, LIS_INT nrhs, LIS_VECTOR b[], LIS_VECTOR x[],
+            LIS_INT max_directions, LIS_INT restart, LIS_REAL tol,
+            LIS_BLOCK_FGMRES_PRECON precon, void *user_data,
+            LIS_INT *directions, LIS_INT *block_matvecs,
+            LIS_REAL relative_residual[]);
      extern LIS_INT lis_solve_sequence(LIS_MATRIX A, LIS_VECTOR b, LIS_VECTOR x, LIS_SOLVER solver);
      extern LIS_INT lis_solve_sequence_with_precon_matrix(LIS_MATRIX A, LIS_MATRIX precon_A, LIS_VECTOR b, LIS_VECTOR x, LIS_SOLVER solver);
      extern LIS_INT lis_solver_reset_sequence(LIS_SOLVER solver);
+     /* Opt-in structural reuse across compatible physical CSR matrices.
+      * The session owns a solver and an immutable numerical snapshot P.
+      * Configure the borrowed solver only between calls; reset before
+      * changing configuration or physical equation numbering.
+      * No MPI/complex/wide-index support in this initial implementation.
+      * A, b and x are borrowed; keep them alive until the next solve or
+      * reset/destroy. No concurrent use. See structural-reuse.md. */
+     typedef struct LIS_STRUCTURAL_REUSE_STRUCT *LIS_STRUCTURAL_REUSE;
+     #define LIS_STRUCTURAL_REUSE_REBUILT 0
+     #define LIS_STRUCTURAL_REUSE_RETAINED 1
+     #define LIS_STRUCTURAL_REUSE_RETRIED 2
+     extern LIS_INT lis_structural_reuse_create(LIS_INT max_age,LIS_INT entry_limit,LIS_STRUCTURAL_REUSE *session);
+     extern LIS_INT lis_structural_reuse_get_solver(LIS_STRUCTURAL_REUSE session,LIS_SOLVER *solver);
+     extern LIS_INT lis_structural_reuse_solve(LIS_STRUCTURAL_REUSE session,LIS_MATRIX A,LIS_VECTOR b,LIS_VECTOR x,LIS_INT *action,LIS_REAL *relative_residual);
+     extern LIS_INT lis_structural_reuse_reset(LIS_STRUCTURAL_REUSE session);
+     extern void lis_structural_reuse_destroy(LIS_STRUCTURAL_REUSE session);
+
 	extern LIS_INT lis_solve_setup(LIS_MATRIX A, LIS_SOLVER solver);
 	extern LIS_INT lis_solve_kernel(LIS_MATRIX A, LIS_VECTOR b, LIS_VECTOR x, LIS_SOLVER solver, LIS_PRECON precon);
+    /* Explicit grouped multivector MFAMG setup for the advanced solve_kernel
+     * workflow. Group labels are dense 0..group_count-1, one per local row;
+     * each group has 1..16 rows, not necessarily contiguous. Group labels
+     * are used only during setup. Each aggregate joins up to group_target
+     * (2..8) graph-connected groups, including coarse QR blocks.
+     * Configure solver for standalone MFAMG and set its matrix and AMG
+     * basis first. Non-MPI real double only. Destroy returned precon before
+     * releasing the matrix. Not a sequence or numeric refresh API. */
+    extern LIS_INT lis_precon_create_mfamg_grouped(LIS_SOLVER solver,
+        LIS_INT group_count,const LIS_INT group_id[],LIS_INT group_target,
+        LIS_PRECON *precon);
+
 	extern LIS_PRECON_REGISTER *precon_register_top;
 	extern LIS_INT precon_register_type;
 	extern LIS_INT lis_precon_set_user_data(LIS_PRECON precon, void *user_data);
@@ -1605,6 +1968,70 @@ extern LIS_INT lis_vector_export_real64_tolerant(
 	extern LIS_INT lis_esolver_set_refine_gap_fraction(LIS_REAL fraction, LIS_ESOLVER esolver);
 	extern LIS_INT lis_esolve(LIS_MATRIX A, LIS_VECTOR x, LIS_SCALAR *evalue0, LIS_ESOLVER esolver);
 	extern LIS_INT lis_gesolve(LIS_MATRIX A, LIS_MATRIX B, LIS_VECTOR x, LIS_SCALAR *evalue0, LIS_ESOLVER esolver);
+        /* Locally optimal block iteration for real symmetric A, SPD B.
+         * All vectors and result arrays are supplied by the caller. */
+        #define LIS_LOBPCG_MAX_MODES 8
+        typedef LIS_INT (*LIS_LOBPCG_PRECON)(LIS_INT iteration,LIS_INT mode,
+            LIS_VECTOR residual,LIS_VECTOR correction,void *user_data);
+        extern LIS_INT lis_gesolve_lobpcg(
+            LIS_MATRIX A,LIS_MATRIX B,LIS_INT nmodes,LIS_VECTOR x[],
+            LIS_INT maxiter,LIS_REAL tol,LIS_LOBPCG_PRECON precon,
+            void *user_data,LIS_SCALAR eigenvalues[],LIS_REAL residuals[],
+            LIS_INT *iterations);
+        /* Optional independent action-relative residual gate.
+         * physical_tol=0 disables the gate (both residuals are still returned).
+         * All output arrays must have nmodes disjoint entries. */
+        extern LIS_INT lis_gesolve_lobpcg_ex(
+            LIS_MATRIX A,LIS_MATRIX B,LIS_INT nmodes,LIS_VECTOR x[],
+            LIS_INT maxiter,LIS_REAL tol,LIS_REAL physical_tol,
+            LIS_LOBPCG_PRECON precon,void *user_data,LIS_SCALAR eigenvalues[],
+            LIS_REAL residuals[],LIS_REAL physical_residuals[],LIS_INT *iterations);
+/* Bounded real FP64 serial block inverse iteration for K x=lambda B x.
+ * K must be SPD and B symmetric (mass or signed geometric stiffness).
+ * Assembled canonical unsplit/unscaled CSR; 2<=width<=8, width<n,
+ * 1<=wanted<=width. Caller supplies a full-rank initial subspace.
+ * Iterates K^-1 B+shift I; for positive leading reciprocal modes,
+ * caller must choose a nonnegative shift making this operator PSD.
+ * Returns positive reciprocal Ritz eigenvalues in ascending order,
+ * K-orthonormal vectors, action-relative original-pencil residuals,
+ * and outer_steps. No global spectral-ordering or SPD certificate.
+ * Output vectors/arrays are caller-owned, disjoint from inputs and one
+ * another; no outputs change unless every requested pair certifies.
+ * Both matrices must have matching transposed CSR entries with exactly
+ * equal finite numerical values; no implicit symmetrization is performed.
+ * For assembly roundoff, callers must explicitly symmetrize a private
+ * copy if mathematically appropriate; certification uses the supplied
+ * matrices, not the pre-symmetrization originals.
+ * Six width-by-n FP64 vector blocks are limited to 128 MiB (not the total
+ * inner-solver workspace). 1<=outer_max<=256, width<=inner_budget<=4096,
+ * width<=inner_restart<=64 and 0<inner_tol<tol. Bad arguments, including
+ * a memory-budget violation, return LIS_ERR_ILL_ARG. Unpreconditioned
+ * inner solves may return LIS_MAXITER for ill-conditioned K.
+ * A shortage of positive Ritz values permits further shifted iterations;
+ * if still insufficient at the outer limit, returns LIS_BREAKDOWN.
+ * Unsupported builds return LIS_ERR_NOT_IMPLEMENTED.
+ * Does not change lis_esolve/lis_gesolve selection or options. */
+#define LIS_BLOCK_INVERSE_MAX_WIDTH 8
+extern LIS_INT lis_eigen_block_inverse_pencil(LIS_MATRIX K,LIS_MATRIX B,
+    LIS_INT width,LIS_INT wanted,LIS_VECTOR initial[],LIS_VECTOR ritz[],
+    LIS_REAL lambda[],LIS_REAL residual[],LIS_REAL shift,LIS_REAL tol,
+    LIS_INT outer_max,LIS_INT inner_budget,LIS_INT inner_restart,
+    LIS_REAL inner_tol,LIS_INT *outer_steps);
+/* Explicit opt-in inner Block FGMRES preconditioner. Same input checks,
+ * original-pencil certificate and transactional outputs as above.
+ * NULL retains the legacy identity policy. Callback and user_data are
+ * borrowed; each inner solve restarts direction numbering at zero.
+ * The callback may only write its z argument, not matrices, inputs or
+ * caller outputs. Errors are propagated without publishing Ritz pairs.
+ * As with Block FGMRES, arbitrary callbacks are executed on CPU. The
+ * experimental lis_bfg_diag_precon callback (lis_solver.h) accepts a
+ * borrowed immutable inverse diagonal and enables eligible device solves. */
+extern LIS_INT lis_eigen_block_inverse_pencil_ex(LIS_MATRIX K,LIS_MATRIX B,
+    LIS_INT width,LIS_INT wanted,LIS_VECTOR initial[],LIS_VECTOR ritz[],
+    LIS_REAL lambda[],LIS_REAL residual[],LIS_REAL shift,LIS_REAL tol,
+    LIS_INT outer_max,LIS_INT inner_budget,LIS_INT inner_restart,
+    LIS_REAL inner_tol,LIS_BLOCK_FGMRES_PRECON precon,void *user_data,
+    LIS_INT *outer_steps);
 /* Generic, conservative matrix-pair generalized eigensolver session.
  * The session owns both CSR caches and the eigensolver.  A previous
  * eigensolver is fully retired before either cache changes. Only the
@@ -1633,11 +2060,121 @@ extern LIS_INT lis_gesolve_matrix_session_get_esolver(
 extern LIS_INT lis_gesolve_matrix_session_solve(
     LIS_GESOLVE_MATRIX_SESSION session,LIS_MATRIX A,LIS_MATRIX B,
     LIS_VECTOR x,LIS_INT *policy_A,LIS_INT *policy_B);
+/* Diagnostics of the most recent session attempt, independent of the
+ * lifetime of the borrowed eigensolver. Numeric values are diagnostic,
+ * not certification of an eigenpair. A failure at VALIDATE or RETIRE can
+ * leave earlier committed results accessible; failures at PREPARE_A or
+ * later invalidate them. results_committed refers only to this attempt.
+ * iterations_available is false for an unsuccessful attempt with zero
+ * recorded iterations (zero may mean failure before iteration started).
+ * Explicit successful reset clears the report. */
+#define LIS_GESOLVE_STAGE_VALIDATE  1
+#define LIS_GESOLVE_STAGE_RETIRE    2
+#define LIS_GESOLVE_STAGE_PREPARE_A 3
+#define LIS_GESOLVE_STAGE_PREPARE_B 4
+#define LIS_GESOLVE_STAGE_SOLVE     5
+#define LIS_GESOLVE_STAGE_STORE     6
+#define LIS_GESOLVE_STAGE_COMPLETE 7
+#define LIS_GESOLVE_SESSION_REPORT_VERSION 1u
+typedef struct LIS_GESOLVE_SESSION_REPORT_STRUCT
+{
+    uint32_t struct_size,version;
+    LIS_INT stage;
+    LIS_INT return_code;
+    LIS_INT solver_called;
+    LIS_INT solver_api_return;
+    LIS_INT solver_status;
+    LIS_INT iterations_available;
+    LIS_INT iterations;
+    LIS_INT residual_available;
+    LIS_REAL residual_norm;
+    LIS_INT computed_nev;
+    LIS_INT results_committed;
+    LIS_INT cleanup_return;
+} LIS_GESOLVE_SESSION_REPORT;
+#define LIS_GESOLVE_SESSION_REPORT_V1_SIZE \
+    (offsetof(LIS_GESOLVE_SESSION_REPORT,cleanup_return)+sizeof(LIS_INT))
+extern LIS_INT lis_gesolve_matrix_session_get_report(
+    LIS_GESOLVE_MATRIX_SESSION session,LIS_GESOLVE_SESSION_REPORT *report);
+/* Sized form: v1 minimum; extra caller bytes remain untouched. */
+extern LIS_INT lis_gesolve_matrix_session_get_report_ex(
+    LIS_GESOLVE_MATRIX_SESSION session,LIS_GESOLVE_SESSION_REPORT *report,
+    size_t report_size);
 extern LIS_INT lis_gesolve_matrix_session_get_nev(
     LIS_GESOLVE_MATRIX_SESSION session,LIS_INT *computed_nev);
 extern LIS_INT lis_gesolve_matrix_session_get_eigenpair(
     LIS_GESOLVE_MATRIX_SESSION session,LIS_INT mode,
     LIS_SCALAR *eigenvalue,LIS_VECTOR eigenvector_out);
+/* C embedding helper: copy a real64 seed (NULL means all ones) into a
+ * session-owned vector. The seed array is never modified or retained.
+ * A non-NULL seed overrides initx_ones for this call only; the surviving
+ * eigensolver configuration is restored even on solve failure.
+ * On preflight/import failure no solve is attempted and the previous
+ * report/results are unchanged. Once invoked, solve() has its usual
+ * report and result invalidation rules. Non-MPI real-double only.
+ * Export a committed eigenpair into a length-entry array; scalar and
+ * array must not overlap. Both outputs remain unchanged on failure.
+ * No new spectral algorithm or extra eigenpair certification is added. */
+extern LIS_INT lis_gesolve_matrix_session_solve_real64(
+    LIS_GESOLVE_MATRIX_SESSION session,LIS_MATRIX A,LIS_MATRIX B,
+    const double *seed,LIS_INT length,LIS_INT *policy_A,LIS_INT *policy_B);
+extern LIS_INT lis_gesolve_matrix_session_get_eigenpair_real64(
+    LIS_GESOLVE_MATRIX_SESSION session,LIS_INT mode,
+    double *eigenvalue,double *eigenvector,LIS_INT length);
+/* Typed native symmetric Krylov configuration for generalized frequency
+ * (B-metric shift-invert, B SPD or explicitly PSD) and buckling (A metric,
+ * A SPD, B may be indefinite, nonzero shift). Matrices must be symmetric;
+ * the caller provides these assumptions and the sign convention for B.
+ * The configuration is copied and replaces the previous eigensolver
+ * transactionally; a successful change clears old results and caches.
+ * "which" is a two-character transformed-spectrum selector LM/SM/LA/SA/BE.
+ * Initial seed is honored rather than overwritten with ones.
+ */
+#define LIS_GESOLVE_KRYLOV_CONFIG_VERSION 1u
+typedef struct {
+    uint32_t struct_size,version;
+    LIS_INT transform,nev,ncv,maxiter,allow_semidefinite,hard_locking;
+    double shift,tolerance,inner_tolerance,residual_scale;
+    const char *which,*linear_options;
+} LIS_GESOLVE_KRYLOV_CONFIG;
+#define LIS_GESOLVE_KRYLOV_CONFIG_V1_SIZE \
+    (offsetof(LIS_GESOLVE_KRYLOV_CONFIG,linear_options)+sizeof(const char *))
+extern LIS_INT lis_gesolve_matrix_session_configure_krylov(
+    LIS_GESOLVE_MATRIX_SESSION session,const LIS_GESOLVE_KRYLOV_CONFIG *config);
+/* Verify committed eigenpairs against the explicitly supplied physical
+ * A/B. Select first requested pairs in stored order, or sort ascending
+ * original eigenvalue and/or filter positive values. Residual is
+ * ||Ax-lambda Bx||2/max(||Ax||2+|lambda| ||Bx||2,scale ||x||2),
+ * absolute when denominator is zero. Reject zero vectors and Bx=0.
+ * A/B must remain stable and unscaled; residual is not a completeness
+ * or forward-error bound. Output columns have length entries and ld
+ * stride, arrays must be disjoint; no output data written unless enough
+ * candidates pass. available receives the certified candidate count
+ * on success or insufficient candidates. Non-MPI real double only. */
+#define LIS_GESOLVE_EXPORT_POSITIVE 1
+#define LIS_GESOLVE_EXPORT_ASCENDING 2
+extern LIS_INT lis_gesolve_matrix_session_export_certified_real64(
+    LIS_GESOLVE_MATRIX_SESSION session,LIS_MATRIX A,LIS_MATRIX B,
+    LIS_INT requested,LIS_INT length,size_t ld,LIS_INT flags,
+    double tolerance,double residual_scale,double *eigenvalues,
+    double *eigenvectors,double *residuals,LIS_INT *available);
+/* Explicit metric validation of the selected modes. Metric B is used for
+ * frequency (positive definite on returned vectors), metric A for
+ * buckling. Reject nonpositive metric norms and nonorthogonal selected
+ * pairs; optionally normalize every vector to unit metric norm.
+ * This checks the selected set, not completeness of the spectrum.
+ * No eigenvalue/vector/residual arrays are modified on failure.
+ * On metric rejection, available is the number of selected vectors
+ * that passed the preceding metric checks, not a spectral count.
+ */
+#define LIS_GESOLVE_METRIC_A 1
+#define LIS_GESOLVE_METRIC_B 2
+extern LIS_INT lis_gesolve_matrix_session_export_metric_real64(
+    LIS_GESOLVE_MATRIX_SESSION session,LIS_MATRIX A,LIS_MATRIX B,
+    LIS_INT requested,LIS_INT length,size_t ld,LIS_INT flags,
+    double tolerance,double residual_scale,LIS_INT metric,
+    double orthogonality_tolerance,LIS_INT normalize,
+    double *eigenvalues,double *eigenvectors,double *residuals,LIS_INT *available);
 extern LIS_INT lis_gesolve_matrix_session_reset(
     LIS_GESOLVE_MATRIX_SESSION session);
 extern void lis_gesolve_matrix_session_destroy(
@@ -1687,6 +2224,21 @@ extern void lis_gesolve_matrix_session_destroy(
 	extern double lis_wtime(void);
 	extern void CHKERR(LIS_INT err);
 	extern LIS_INT lis_debug_trace_func(LIS_INT flag, char *func);
+    /* Process-local budget for requested payload bytes of tracked lis_malloc,
+     * lis_calloc and tracked lis_realloc allocations (including in-flight
+     * reservations and both blocks during realloc). Zero disables the limit.
+     * Raw malloc/realloc, tracker overhead, MPI/GPU and application storage
+     * are excluded. This is not a process RSS or per-session limit.
+     * Set/reset at quiescent points, before starting numerical work.
+     * Budget rejection returns NULL through the normal OOM path.
+     * Query includes reserved bytes and the high-water reservation count.
+     * Peak and rejection count reset to current/zero on successful set.
+     * An accounting invariant failure disables the limit and causes stats
+     * and set to return LIS_ERR_ILL_ARG until finalization.
+     */
+    extern LIS_INT lis_memory_set_payload_limit(size_t limit);
+    extern LIS_INT lis_memory_get_payload_stats(size_t *reserved,
+        size_t *peak,size_t *limit,size_t *rejections);
 	extern void *lis_malloc( size_t size, char *tag );
 	extern void *lis_calloc( size_t size, char *tag );
 	extern void *lis_realloc( void *p, size_t size );

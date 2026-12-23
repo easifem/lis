@@ -19,8 +19,10 @@ extern "C" {
  * append fields without preventing clients compiled with older headers from
  * querying that prefix.
  */
-#define LIS_ABI_INFO_VERSION 2u
+#define LIS_ABI_INFO_VERSION 3u
 #define LIS_ABI_INFO_V1_SIZE UINT32_C(32)
+#define LIS_ABI_INFO_V2_SIZE UINT32_C(40)
+#define LIS_ABI_INFO_V3_SIZE UINT32_C(64)
 #define LIS_ABI_SUCCESS 0
 #define LIS_ABI_ERR_ARGUMENT 1
 #define LIS_ABI_ENDIAN_UNKNOWN 0u
@@ -48,6 +50,13 @@ typedef struct LIS_ABI_INFO_STRUCT
     /* Added in v2; unavailable to v1 callers passing 32 bytes. */
     uint32_t pointer_bytes;
     uint32_t endianness;
+    /* Added in v3. Public struct sizes, not an offset/layout fingerprint. */
+    uint32_t comm_bytes;
+    uint32_t vector_struct_bytes;
+    uint32_t matrix_struct_bytes;
+    uint32_t precon_struct_bytes;
+    uint32_t solver_struct_bytes;
+    uint32_t esolver_struct_bytes;
 } LIS_ABI_INFO;
 
 /*
@@ -77,6 +86,52 @@ int lis_abi_get_info(LIS_ABI_INFO *info, size_t info_size);
 int lis_abi_is_compatible(const LIS_ABI_INFO *info,
     uint32_t lis_int_bytes, uint32_t lis_scalar_bytes,
     uint32_t lis_real_bytes, uint32_t scalar_kind);
+
+/* Compare v3 client and linked-library descriptions. Supply the actual
+ * buffer lengths, not merely the struct_size reported by the library.
+ * Returns zero if either buffer lacks v3 data. Exact known layout fields
+ * and caller-selected flags must match. This is a conservative screening
+ * check, not a proof of identical offsets, MPI implementation or calling
+ * convention. The OpenMP flag may be omitted from flag_mask.
+ *
+ * External client example (matching installed include and lib paths):
+ *   #define LIS_USE_INSTALLED_CONFIG
+ *   #include <lis.h>
+ *   LIS_ABI_INFO local, linked;
+ *   lis_abi_get_client_info(&local);
+ *   if(lis_abi_get_info(&linked,sizeof(linked)) ||
+ *      !lis_abi_is_layout_compatible(&linked,sizeof(linked),
+ *             &local,sizeof(local),LIS_ABI_LAYOUT_FLAGS))
+ *       ... reject before using LIS objects ...
+ */
+#define LIS_ABI_LAYOUT_FLAGS (LIS_ABI_FLAG_MPI | LIS_ABI_FLAG_QUAD_SOLVER | \
+                              LIS_ABI_FLAG_LONG_DOUBLE | LIS_ABI_FLAG_FLOAT128)
+int lis_abi_is_layout_compatible(const LIS_ABI_INFO *linked,size_t linked_size,
+    const LIS_ABI_INFO *client,size_t client_size,uint32_t flag_mask);
+
+/*
+ * Operation-specific linked-build feature bits, independent of LIS_INT
+ * and LIS_SCALAR. A bit indicates a compiled path, not eligibility of a
+ * particular matrix, MPI communicator, solver or preconditioner.
+ * New bits may be added; unknown bits must be ignored.
+ */
+#define LIS_ABI_FEATURE_REAL64_TRANSFER    UINT64_C(0x0001)
+#define LIS_ABI_FEATURE_SPLIT_TOPOLOGY_I32  UINT64_C(0x0002)
+#define LIS_ABI_FEATURE_SPLIT_TOPOLOGY_I64  UINT64_C(0x0004)
+#define LIS_ABI_FEATURE_SPLIT_CSR_REAL64   UINT64_C(0x0008)
+#define LIS_ABI_FEATURE_NATIVE_AFFINE_CSR   UINT64_C(0x0010)
+#define LIS_ABI_FEATURE_NATIVE_RUIZ_CSR     UINT64_C(0x0020)
+#define LIS_ABI_FEATURE_NATIVE_FALLBACK_CSR UINT64_C(0x0040)
+#define LIS_ABI_FEATURE_STRUCTURAL_REUSE  UINT64_C(0x0080)
+#define LIS_ABI_FEATURE_MANAGED_REAL64      UINT64_C(0x0100)
+#define LIS_ABI_FEATURE_CERTIFIED_SPECTRAL  UINT64_C(0x0200)
+#define LIS_ABI_FEATURE_TRACKED_PAYLOAD     UINT64_C(0x0400)
+#define LIS_ABI_FEATURE_CERTIFIED_MANY      UINT64_C(0x0800)
+#define LIS_ABI_FEATURE_METRIC_EXPORT       UINT64_C(0x1000)
+#define LIS_ABI_FEATURE_MANAGED_FEA_AP      UINT64_C(0x2000)
+#define LIS_ABI_FEATURE_FEA_MFAMG_REFRESH   UINT64_C(0x4000)
+/* May be called before lis_initialize; no allocation or MPI call. */
+int lis_abi_get_feature_mask(uint64_t *features);
 
 #ifdef __cplusplus
 }

@@ -27,7 +27,9 @@
 
 #ifndef __LIS_PRECON_H__
 #include <stddef.h>
+#include <stdint.h>
 #define __LIS_PRECON_H__
+#include "lis_matrix.h"
 
 
 
@@ -41,6 +43,7 @@ extern "C"
 {
 #endif
 	extern LIS_INT lis_precon_init(LIS_PRECON precon);
+	extern void lis_ilutp_destroy_attached(LIS_PRECON precon);
 	extern LIS_INT lis_precon_create(LIS_SOLVER solver, LIS_PRECON *precon);
 	extern LIS_INT lis_precon_psd_create(LIS_SOLVER solver, LIS_PRECON *precon);
 	extern LIS_INT lis_precon_psd_update(LIS_SOLVER solver, LIS_PRECON precon);
@@ -76,6 +79,22 @@ typedef struct LIS_PRECON_ROW_SOURCE_STRUCT
 	struct LIS_PRECON_ROW_SOURCE_STRUCT *operator_B;
 	void *operator_entries;
 	LIS_INT operator_entries_capacity;
+
+    /* Optional sixteen-row USER cache; one per row source / OpenMP worker.
+     * The inline offsets keep callback-query storage allocation-free.
+     * All other cache arrays use the source's ordinary/raw allocator. */
+    LIS_MATRIX_USER_GET_ROWS_BATCH batch_callback;
+    LIS_INT batch_disabled; /* Internal scratch OOM: use scalar rows. */
+    /* Locality heuristic: stop fetching 16-row batches after two distant
+     * cache misses; resume once eight consecutive rows have been requested.
+     * Independent of the permanent internal-scratch-OOM fallback. */
+    LIS_INT batch_seen,batch_previous_row,batch_remote_misses;
+    LIS_INT batch_linear_streak,batch_prefer_scalar;
+    LIS_INT batch_scratch_oom; /* Distinguish LIS OOM from callback error. */
+    LIS_INT batch_first,batch_last,batch_capacity;
+    LIS_INT batch_offset[17];
+    LIS_INT *batch_index;
+    LIS_SCALAR *batch_value;
 } LIS_PRECON_ROW_SOURCE;
 
 extern LIS_INT lis_precon_row_source_init(
@@ -118,7 +137,13 @@ extern void lis_precon_operator_row_source_destroy(
 /*******************/
 
 	extern LIS_INT lis_precon_create_mfamg(LIS_SOLVER solver, LIS_PRECON precon);
+	extern LIS_INT lis_precon_create_mfamg_ilutp(LIS_SOLVER solver, LIS_PRECON precon);
+	extern LIS_INT lis_precon_destroy_mfamg_ilutp(LIS_PRECON precon);
+	extern LIS_INT lis_psolve_mfamg_ilutp(LIS_SOLVER solver, LIS_VECTOR b, LIS_VECTOR x);
 	extern LIS_INT lis_precon_psd_update_mfamg(LIS_SOLVER solver, LIS_PRECON precon);
+	/* Internal: caller owns cleanup on partial refresh failure.
+	 * Decision codes are defined in lis_matrix_materialize.h. */
+	extern LIS_INT lis_precon_mfamg_refresh_snapshot(LIS_SOLVER solver,LIS_PRECON precon,LIS_MATRIX old,LIS_INT *decision);
 	extern LIS_INT lis_precon_destroy_mfamg(LIS_PRECON precon);
 	extern LIS_INT lis_psolve_mfamg(LIS_SOLVER solver, LIS_VECTOR b, LIS_VECTOR x);
 	extern LIS_INT lis_precon_create_none(LIS_SOLVER solver, LIS_PRECON precon);
@@ -214,10 +239,54 @@ extern void lis_precon_operator_row_source_destroy(
 /*******************/
 
 	extern LIS_INT lis_precon_create_ilut(LIS_SOLVER solver, LIS_PRECON precon);
+	extern LIS_INT lis_precon_ilut_factor_stats(LIS_PRECON precon, LIS_INT *nnz_l,
+		LIS_INT *nnz_u, LIS_REAL *min_pivot, LIS_REAL *max_pivot);
 	extern LIS_INT lis_precon_create_ilut_csr(LIS_SOLVER solver, LIS_PRECON precon);
 	extern LIS_INT lis_precon_update_ilut_frozen(LIS_SOLVER solver, LIS_PRECON precon);
 	extern LIS_INT lis_psolve_ilut_csr(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X);
 	extern LIS_INT lis_psolveh_ilut_csr(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X);
+	extern LIS_INT lis_precon_create_ilut_ras(LIS_SOLVER solver, LIS_PRECON precon);
+	extern LIS_INT lis_precon_create_ilutp_view(LIS_SOLVER solver, LIS_PRECON precon,
+	    const LIS_INT *map,LIS_INT n);
+	/* Private owned RAS domain snapshot for CPU or device adapters.
+	 * Forward apply: w[i]=b[global[row_perm[i]]]*row_scale[i];
+	 * solve L then U (diag is the inverse U pivot), then q=col_perm[i],
+	 * x[global[row_perm[q]]]=w[i]*col_scale[q] for core rows only.
+	 * Cache by factor_epoch AND domain; matrix generations alone are
+	 * insufficient. Epoch is process-local, not a persistent identifier.
+	 * No Schur correction, half or packed FP32 factors. */
+	typedef struct {
+		LIS_INT n,global_n,core_begin,core_end,domains,domain,overlap,direct;
+		LIS_UNSIGNED_INT structure_generation,value_generation;
+		uint64_t factor_epoch;
+		LIS_ILU_CSR_EXPORT L,U;
+		LIS_INT *global,*row_perm,*col_perm;
+		LIS_SCALAR *diag,*row_scale,*col_scale;
+	} LIS_ILUTP_BLOCK_EXPORT;
+	extern LIS_INT lis_ilutp_ras_export_domain(LIS_SOLVER solver,LIS_INT domain,
+	    LIS_ILUTP_BLOCK_EXPORT *out);
+	extern void lis_ilutp_ras_export_destroy(LIS_ILUTP_BLOCK_EXPORT *out);
+	/* Owned, block-diagonal triangular factors for existing resident
+	 * device adapters. Only zero overlap, full disjoint coverage, no
+	 * Schur. Permutations use global factor ordering, not physical order.
+	 * Rebuild for each trial; do not cache by matrix generation alone. */
+	typedef struct {
+		LIS_INT n,domains;
+		uint64_t factor_epoch;
+		LIS_MATRIX_ILU L,U;
+		LIS_INT *perm,*colperm;
+		LIS_SCALAR *diag,*row_scale,*col_scale;
+	} LIS_ILUTP_DISJOINT_EXPORT;
+	extern LIS_INT lis_ilutp_ras_export_disjoint(LIS_SOLVER solver,
+	    LIS_ILUTP_DISJOINT_EXPORT *out);
+	extern void lis_ilutp_ras_export_disjoint_destroy(LIS_ILUTP_DISJOINT_EXPORT *out);
+	extern LIS_INT lis_psolve_ilut_ras(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X);
+	extern LIS_INT lis_psolveh_ilut_ras(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X);
+	extern void lis_precon_ilut_ras_destroy(struct LIS_ILUT_RAS_STRUCT *ras);
+	extern LIS_INT lis_precon_create_ilutblk(LIS_SOLVER solver, LIS_PRECON precon, LIS_REAL budget);
+	extern LIS_INT lis_precon_create_ilutras(LIS_SOLVER solver, LIS_PRECON precon);
+	extern LIS_INT lis_psolve_ilutblk(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X);
+	extern LIS_INT lis_psolveh_ilutblk(LIS_SOLVER solver, LIS_VECTOR B, LIS_VECTOR X);
 
 /********************/
 /* Additive Schwarz */
