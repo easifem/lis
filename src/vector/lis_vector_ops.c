@@ -7,8 +7,8 @@
    2. Redistributions in binary form must reproduce the above copyright
       notice, this list of conditions and the following disclaimer in the
       documentation and/or other materials provided with the distribution.
-   3. Neither the name of the project nor the names of its contributors
-      may be used to endorse or promote products derived from this software
+   3. Neither the name of the project nor the names of its contributors 
+      may be used to endorse or promote products derived from this software 
       without specific prior written permission.
 
    THIS SOFTWARE IS PROVIDED BY THE SCALABLE SOFTWARE INFRASTRUCTURE PROJECT
@@ -361,20 +361,20 @@ LIS_INT lis_vector_nrmi(LIS_VECTOR vx, LIS_REAL *value)
 	#ifdef USE_MPI
 		comm   = vx->comm;
 	#endif
-		tmp     = 0.0;
+		tmp     = 0.0;		
 	#ifdef _OPENMP
 		nprocs = omp_get_max_threads();
 		#pragma omp parallel private(i,tmp,my_rank)
 		{
 			my_rank = omp_get_thread_num();
-  		tmp     = 0.0;
+			tmp     = 0.0;
 			#ifdef USE_VEC_COMP
 		    #pragma cdir nodep
 			#endif
 			#pragma omp for
 			for(i=0; i<n; i++)
 			{
-			  if (fabs(x[i]) > tmp)
+			  if (fabs(x[i]) > tmp) 
 			    {
 				  tmp = fabs(x[i]);
 			    }
@@ -383,7 +383,7 @@ LIS_INT lis_vector_nrmi(LIS_VECTOR vx, LIS_REAL *value)
 		}
 		for(i=0;i<nprocs;i++)
 		{
-		  if ((LIS_REAL)lis_vec_tmp[i*LIS_VEC_TMP_PADD] > tmp)
+		  if ((LIS_REAL)lis_vec_tmp[i*LIS_VEC_TMP_PADD] > tmp) 
 		    {
 		      tmp = lis_vec_tmp[i*LIS_VEC_TMP_PADD];
 		    }

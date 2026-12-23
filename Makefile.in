@@ -279,6 +279,7 @@ FCFLAGS = @FCFLAGS@
 FCLDFLAGS = @FCLDFLAGS@
 FFLAGS = @FFLAGS@
 FGREP = @FGREP@
+FILECMD = @FILECMD@
 FLIBS = @FLIBS@
 GREP = @GREP@
 INSTALL = @INSTALL@
@@ -402,367 +403,397 @@ top_srcdir = @top_srcdir@
 @DISABLE_TEST_FALSE@MAYBE_TEST = test
 @DISABLE_TEST_TRUE@MAYBE_TEST = 
 SUBDIRS = include src $(MAYBE_TEST)
-EXTRA_DIST = doc/Makefile \
-             doc/double-double.eps \
-             doc/irises_korin.eps \
-             doc/lis-ug-en.tex \
-             doc/lis-ug-en.pdf \
-             doc/lis-ug-ja.tex \
-             doc/lis-ug-ja.pdf \
-             doc/man/man1/lsolve.1 \
-             doc/man/man1/esolve.1 \
-             doc/man/man1/esolver.1 \
-             doc/man/man1/gesolve.1 \
-             doc/man/man1/gesolver.1 \
-             doc/man/man1/hpcg_kernel.1 \
-             doc/man/man1/hpcg_spmvtest.1 \
-             doc/man/man1/spmvtest1.1 \
-             doc/man/man1/spmvtest2.1 \
-             doc/man/man1/spmvtest2b.1 \
-             doc/man/man1/spmvtest3.1 \
-             doc/man/man1/spmvtest3b.1 \
-             doc/man/man1/spmvtest4.1 \
-             doc/man/man1/spmvtest5.1 \
-             doc/man/man3/lis.3 \
-             doc/man/man3/lis_array_abs.3 \
-             doc/man/man3/lis_array_axpy.3 \
-             doc/man/man3/lis_array_axpyz.3 \
-             doc/man/man3/lis_array_cgs.3 \
-             doc/man/man3/lis_array_copy.3 \
-             doc/man/man3/lis_array_dot.3 \
-             doc/man/man3/lis_array_nhdot.3 \
-             doc/man/man3/lis_array_ge.3 \
-             doc/man/man3/lis_array_matmat.3 \
-             doc/man/man3/lis_array_matmat_ns.3 \
-             doc/man/man3/lis_array_matvec.3 \
-             doc/man/man3/lis_array_matvec_ns.3 \
-             doc/man/man3/lis_array_matvect.3 \
-             doc/man/man3/lis_array_mgs.3 \
-             doc/man/man3/lis_array_nrm1.3 \
-             doc/man/man3/lis_array_nrm2.3 \
-             doc/man/man3/lis_array_nrmi.3 \
-             doc/man/man3/lis_array_pdiv.3 \
-             doc/man/man3/lis_array_pmul.3 \
-             doc/man/man3/lis_array_qr.3 \
-             doc/man/man3/lis_array_reciprocal.3 \
-             doc/man/man3/lis_array_conjugate.3 \
-             doc/man/man3/lis_array_scale.3 \
-             doc/man/man3/lis_array_set_all.3 \
-             doc/man/man3/lis_array_shift.3 \
-             doc/man/man3/lis_array_solve.3 \
-             doc/man/man3/lis_array_sum.3 \
-             doc/man/man3/lis_array_swap.3 \
-             doc/man/man3/lis_array_xpay.3 \
-             doc/man/man3/lis_esolve.3 \
-             doc/man/man3/lis_gesolve.3 \
-             doc/man/man3/lis_esolver_create.3 \
-             doc/man/man3/lis_esolver_destroy.3 \
-             doc/man/man3/lis_esolver_get_esolver.3 \
-             doc/man/man3/lis_esolver_get_esolvername.3 \
-             doc/man/man3/lis_esolver_get_evalues.3 \
-             doc/man/man3/lis_esolver_get_evectors.3 \
-             doc/man/man3/lis_esolver_get_iter.3 \
-             doc/man/man3/lis_esolver_get_iterex.3 \
-             doc/man/man3/lis_esolver_get_iters.3 \
-             doc/man/man3/lis_esolver_get_residualnorm.3 \
-             doc/man/man3/lis_esolver_get_residualnorms.3 \
-             doc/man/man3/lis_esolver_get_rhistory.3 \
-             doc/man/man3/lis_esolver_get_specific_evalue.3 \
-             doc/man/man3/lis_esolver_get_specific_evector.3 \
-             doc/man/man3/lis_esolver_get_specific_iter.3 \
-             doc/man/man3/lis_esolver_get_specific_residualnorm.3 \
-             doc/man/man3/lis_esolver_get_status.3 \
-             doc/man/man3/lis_esolver_get_time.3 \
-             doc/man/man3/lis_esolver_get_timeex.3 \
-             doc/man/man3/lis_esolver_set_option.3 \
-             doc/man/man3/lis_esolver_set_optionC.3 \
-             doc/man/man3/lis_finalize.3 \
-             doc/man/man3/lis_initialize.3 \
-             doc/man/man3/lis_input.3 \
-             doc/man/man3/lis_input_matrix.3 \
-             doc/man/man3/lis_input_vector.3 \
-             doc/man/man3/lis_matrix_assemble.3 \
-             doc/man/man3/lis_matrix_axpy.3 \
-             doc/man/man3/lis_matrix_axpyz.3 \
-             doc/man/man3/lis_matrix_convert.3 \
-             doc/man/man3/lis_matrix_copy.3 \
-             doc/man/man3/lis_matrix_create.3 \
-             doc/man/man3/lis_matrix_destroy.3 \
-             doc/man/man3/lis_matrix_duplicate.3 \
-             doc/man/man3/lis_matrix_get_diagonal.3 \
-             doc/man/man3/lis_matrix_get_nnz.3 \
-             doc/man/man3/lis_matrix_get_range.3 \
-             doc/man/man3/lis_matrix_get_size.3 \
-             doc/man/man3/lis_matrix_get_type.3 \
-             doc/man/man3/lis_matrix_malloc.3 \
-             doc/man/man3/lis_matrix_scale.3 \
-             doc/man/man3/lis_matrix_set_blocksize.3 \
-             doc/man/man3/lis_matrix_set_bsc.3 \
-             doc/man/man3/lis_matrix_set_bsr.3 \
-             doc/man/man3/lis_matrix_set_coo.3 \
-             doc/man/man3/lis_matrix_set_csc.3 \
-             doc/man/man3/lis_matrix_set_csr.3 \
-             doc/man/man3/lis_matrix_set_dia.3 \
-             doc/man/man3/lis_matrix_set_dns.3 \
-             doc/man/man3/lis_matrix_set_ell.3 \
-             doc/man/man3/lis_matrix_set_jad.3 \
-             doc/man/man3/lis_matrix_set_msr.3 \
-             doc/man/man3/lis_matrix_set_size.3 \
-             doc/man/man3/lis_matrix_set_type.3 \
-             doc/man/man3/lis_matrix_set_value.3 \
-             doc/man/man3/lis_matrix_set_vbr.3 \
-             doc/man/man3/lis_matrix_shift_diagonal.3 \
-             doc/man/man3/lis_matrix_unset.3 \
-             doc/man/man3/lis_matrix_xpay.3 \
-             doc/man/man3/lis_matvec.3 \
-             doc/man/man3/lis_matvect.3 \
-             doc/man/man3/lis_output.3 \
-             doc/man/man3/lis_output_matrix.3 \
-             doc/man/man3/lis_output_vector.3 \
-             doc/man/man3/lis_solve.3 \
-             doc/man/man3/lis_solve_kernel.3 \
-             doc/man/man3/lis_solver_create.3 \
-             doc/man/man3/lis_solver_destroy.3 \
-             doc/man/man3/lis_solver_get_iter.3 \
-             doc/man/man3/lis_solver_get_iterex.3 \
-             doc/man/man3/lis_solver_get_precon.3 \
-             doc/man/man3/lis_solver_get_preconname.3 \
-             doc/man/man3/lis_solver_get_residualnorm.3 \
-             doc/man/man3/lis_solver_get_rhistory.3 \
-             doc/man/man3/lis_solver_get_solver.3 \
-             doc/man/man3/lis_solver_get_solvername.3 \
-             doc/man/man3/lis_solver_get_status.3 \
-             doc/man/man3/lis_solver_get_time.3 \
-             doc/man/man3/lis_solver_get_timeex.3 \
-             doc/man/man3/lis_solver_set_option.3 \
-             doc/man/man3/lis_solver_set_optionC.3 \
-             doc/man/man3/lis_vector_abs.3 \
-             doc/man/man3/lis_vector_axpy.3 \
-             doc/man/man3/lis_vector_axpyz.3 \
-             doc/man/man3/lis_vector_copy.3 \
-             doc/man/man3/lis_vector_create.3 \
-             doc/man/man3/lis_vector_destroy.3 \
-             doc/man/man3/lis_vector_dot.3 \
-             doc/man/man3/lis_vector_nhdot.3 \
-             doc/man/man3/lis_vector_duplicate.3 \
-             doc/man/man3/lis_vector_gather.3 \
-             doc/man/man3/lis_vector_get_range.3 \
-             doc/man/man3/lis_vector_get_size.3 \
-             doc/man/man3/lis_vector_get_value.3 \
-             doc/man/man3/lis_vector_get_values.3 \
-             doc/man/man3/lis_vector_nrm1.3 \
-             doc/man/man3/lis_vector_nrm2.3 \
-             doc/man/man3/lis_vector_nrmi.3 \
-             doc/man/man3/lis_vector_pdiv.3 \
-             doc/man/man3/lis_vector_pmul.3 \
-             doc/man/man3/lis_vector_reciprocal.3 \
-             doc/man/man3/lis_vector_conjugate.3 \
-             doc/man/man3/lis_vector_scale.3 \
-             doc/man/man3/lis_vector_scatter.3 \
-             doc/man/man3/lis_vector_set_all.3 \
-             doc/man/man3/lis_vector_set_size.3 \
-             doc/man/man3/lis_vector_set_value.3 \
-             doc/man/man3/lis_vector_set_values.3 \
-             doc/man/man3/lis_vector_shift.3 \
-             doc/man/man3/lis_vector_sum.3 \
-             doc/man/man3/lis_vector_swap.3 \
-             doc/man/man3/lis_vector_xpay.3 \
-             doc/man/man3/lis_wtime.3 \
-             doc/man/man3/lis_array_abs.3f \
-             doc/man/man3/lis_array_axpy.3f \
-             doc/man/man3/lis_array_axpyz.3f \
-             doc/man/man3/lis_array_cgs.3f \
-             doc/man/man3/lis_array_copy.3f \
-             doc/man/man3/lis_array_dot.3f \
-             doc/man/man3/lis_array_nhdot.3f \
-             doc/man/man3/lis_array_ge.3f \
-             doc/man/man3/lis_array_matmat.3f \
-             doc/man/man3/lis_array_matmat_ns.3f \
-             doc/man/man3/lis_array_matvec.3f \
-             doc/man/man3/lis_array_matvec_ns.3f \
-             doc/man/man3/lis_array_matvect.3f \
-             doc/man/man3/lis_array_mgs.3f \
-             doc/man/man3/lis_array_nrm1.3f \
-             doc/man/man3/lis_array_nrm2.3f \
-             doc/man/man3/lis_array_nrmi.3f \
-             doc/man/man3/lis_array_pdiv.3f \
-             doc/man/man3/lis_array_pmul.3f \
-             doc/man/man3/lis_array_qr.3f \
-             doc/man/man3/lis_array_reciprocal.3f \
-             doc/man/man3/lis_array_conjugate.3f \
-             doc/man/man3/lis_array_scale.3f \
-             doc/man/man3/lis_array_set_all.3f \
-             doc/man/man3/lis_array_shift.3f \
-             doc/man/man3/lis_array_solve.3f \
-             doc/man/man3/lis_array_sum.3f \
-             doc/man/man3/lis_array_swap.3f \
-             doc/man/man3/lis_array_xpay.3f \
-             doc/man/man3/lis_esolve.3f \
-             doc/man/man3/lis_gesolve.3f \
-             doc/man/man3/lis_esolver_create.3f \
-             doc/man/man3/lis_esolver_destroy.3f \
-             doc/man/man3/lis_esolver_get_esolver.3f \
-             doc/man/man3/lis_esolver_get_esolvername.3f \
-             doc/man/man3/lis_esolver_get_evalues.3f \
-             doc/man/man3/lis_esolver_get_evectors.3f \
-             doc/man/man3/lis_esolver_get_iter.3f \
-             doc/man/man3/lis_esolver_get_iterex.3f \
-             doc/man/man3/lis_esolver_get_iters.3f \
-             doc/man/man3/lis_esolver_get_residualnorm.3f \
-             doc/man/man3/lis_esolver_get_residualnorms.3f \
-             doc/man/man3/lis_esolver_get_rhistory.3f \
-             doc/man/man3/lis_esolver_get_specific_evalue.3f \
-             doc/man/man3/lis_esolver_get_specific_evector.3f \
-             doc/man/man3/lis_esolver_get_specific_iter.3f \
-             doc/man/man3/lis_esolver_get_specific_residualnorm.3f \
-             doc/man/man3/lis_esolver_get_status.3f \
-             doc/man/man3/lis_esolver_get_time.3f \
-             doc/man/man3/lis_esolver_get_timeex.3f \
-             doc/man/man3/lis_esolver_set_option.3f \
-             doc/man/man3/lis_esolver_set_optionC.3f \
-             doc/man/man3/lis_finalize.3f \
-             doc/man/man3/lis_initialize.3f \
-             doc/man/man3/lis_input.3f \
-             doc/man/man3/lis_input_matrix.3f \
-             doc/man/man3/lis_input_vector.3f \
-             doc/man/man3/lis_matrix_assemble.3f \
-             doc/man/man3/lis_matrix_axpy.3f \
-             doc/man/man3/lis_matrix_axpyz.3f \
-             doc/man/man3/lis_matrix_convert.3f \
-             doc/man/man3/lis_matrix_copy.3f \
-             doc/man/man3/lis_matrix_create.3f \
-             doc/man/man3/lis_matrix_destroy.3f \
-             doc/man/man3/lis_matrix_duplicate.3f \
-             doc/man/man3/lis_matrix_get_diagonal.3f \
-             doc/man/man3/lis_matrix_get_range.3f \
-             doc/man/man3/lis_matrix_get_size.3f \
-             doc/man/man3/lis_matrix_get_type.3f \
-             doc/man/man3/lis_matrix_get_nnz.3f \
-             doc/man/man3/lis_matrix_malloc.3f \
-             doc/man/man3/lis_matrix_scale.3f \
-             doc/man/man3/lis_matrix_set_blocksize.3f \
-             doc/man/man3/lis_matrix_set_bsc.3f \
-             doc/man/man3/lis_matrix_set_bsr.3f \
-             doc/man/man3/lis_matrix_set_coo.3f \
-             doc/man/man3/lis_matrix_set_csc.3f \
-             doc/man/man3/lis_matrix_set_csr.3f \
-             doc/man/man3/lis_matrix_set_dia.3f \
-             doc/man/man3/lis_matrix_set_dns.3f \
-             doc/man/man3/lis_matrix_set_ell.3f \
-             doc/man/man3/lis_matrix_set_jad.3f \
-             doc/man/man3/lis_matrix_set_msr.3f \
-             doc/man/man3/lis_matrix_set_size.3f \
-             doc/man/man3/lis_matrix_set_type.3f \
-             doc/man/man3/lis_matrix_set_value.3f \
-             doc/man/man3/lis_matrix_set_vbr.3f \
-             doc/man/man3/lis_matrix_shift_diagonal.3f \
-             doc/man/man3/lis_matrix_unset.3f \
-             doc/man/man3/lis_matrix_xpay.3f \
-             doc/man/man3/lis_matvec.3f \
-             doc/man/man3/lis_matvect.3f \
-             doc/man/man3/lis_output.3f \
-             doc/man/man3/lis_output_matrix.3f \
-             doc/man/man3/lis_output_vector.3f \
-             doc/man/man3/lis_solve.3f \
-             doc/man/man3/lis_solve_kernel.3f \
-             doc/man/man3/lis_solver_create.3f \
-             doc/man/man3/lis_solver_destroy.3f \
-             doc/man/man3/lis_solver_get_iter.3f \
-             doc/man/man3/lis_solver_get_iterex.3f \
-             doc/man/man3/lis_solver_get_precon.3f \
-             doc/man/man3/lis_solver_get_preconname.3f \
-             doc/man/man3/lis_solver_get_residualnorm.3f \
-             doc/man/man3/lis_solver_get_rhistory.3f \
-             doc/man/man3/lis_solver_get_solver.3f \
-             doc/man/man3/lis_solver_get_solvername.3f \
-             doc/man/man3/lis_solver_get_status.3f \
-             doc/man/man3/lis_solver_get_time.3f \
-             doc/man/man3/lis_solver_get_timeex.3f \
-             doc/man/man3/lis_solver_set_option.3f \
-             doc/man/man3/lis_solver_set_optionC.3f \
-             doc/man/man3/lis_vector_abs.3f \
-             doc/man/man3/lis_vector_axpy.3f \
-             doc/man/man3/lis_vector_axpyz.3f \
-             doc/man/man3/lis_vector_copy.3f \
-             doc/man/man3/lis_vector_create.3f \
-             doc/man/man3/lis_vector_destroy.3f \
-             doc/man/man3/lis_vector_dot.3f \
-             doc/man/man3/lis_vector_nhdot.3f \
-             doc/man/man3/lis_vector_duplicate.3f \
-             doc/man/man3/lis_vector_gather.3f \
-             doc/man/man3/lis_vector_get_range.3f \
-             doc/man/man3/lis_vector_get_size.3f \
-             doc/man/man3/lis_vector_get_value.3f \
-             doc/man/man3/lis_vector_get_values.3f \
-             doc/man/man3/lis_vector_nrm1.3f \
-             doc/man/man3/lis_vector_nrm2.3f \
-             doc/man/man3/lis_vector_nrmi.3f \
-             doc/man/man3/lis_vector_pdiv.3f \
-             doc/man/man3/lis_vector_pmul.3f \
-             doc/man/man3/lis_vector_reciprocal.3f \
-             doc/man/man3/lis_vector_conjugate.3f \
-             doc/man/man3/lis_vector_scale.3f \
-             doc/man/man3/lis_vector_scatter.3f \
-             doc/man/man3/lis_vector_set_all.3f \
-             doc/man/man3/lis_vector_set_size.3f \
-             doc/man/man3/lis_vector_set_value.3f \
-             doc/man/man3/lis_vector_set_values.3f \
-             doc/man/man3/lis_vector_shift.3f \
-             doc/man/man3/lis_vector_sum.3f \
-             doc/man/man3/lis_vector_swap.3f \
-             doc/man/man3/lis_vector_xpay.3f \
-             doc/man/man3/lis_wtime.3f \
-             doc/storage01.eps \
-             doc/storage01_mpi.eps \
-             doc/storage02.eps \
-             doc/storage02_mpi.eps \
-             doc/storage03.eps \
-             doc/storage03_mpi.eps \
-             doc/storage04.eps \
-             doc/storage04_mpi.eps \
-             doc/storage04_omp.eps \
-             doc/storage05.eps \
-             doc/storage05_mpi.eps \
-             doc/storage06.eps \
-             doc/storage06_mpi.eps \
-             doc/storage06_omp.eps \
-             doc/storage07.eps \
-             doc/storage07_mpi.eps \
-             doc/storage08.eps \
-             doc/storage08_mpi.eps \
-             doc/storage09.eps \
-             doc/storage09_mpi.eps \
-             doc/storage10.eps \
-             doc/storage10_mpi.eps \
-             doc/storage11.eps \
-             doc/storage11_mpi.eps \
-             graphics/README \
-             graphics/gnuplot1.sh \
-             graphics/gnuplot1.bat \
-             graphics/gnuplot1.plt \
-             graphics/gnuplot1b.sh \
-             graphics/gnuplot1b.bat \
-             graphics/gnuplot1b.plt \
-             graphics/gnuplot2.sh \
-             graphics/gnuplot2.bat \
-             graphics/gnuplot2.plt \
-             graphics/gnuplot3.sh \
-             graphics/gnuplot3.bat \
-             graphics/gnuplot3.plt \
-             graphics/gnuplot4.sh \
-             graphics/gnuplot4.bat \
-             graphics/gnuplot4.plt \
-             graphics/gnuplot4b.sh \
-             graphics/gnuplot4b.bat \
-             graphics/gnuplot4b.plt \
-             graphics/gnuplot5.sh \
-             graphics/gnuplot5.bat \
-             graphics/gnuplot5.plt \
-             reconfigure.sh \
-             win/Makefile.in \
-             win/README \
-             win/configure.bat
-
+EXTRA_DIST = test/bench_tracked_allocator.c \
+	doc/affine2-auto-session.md doc/amg-rigid-body-metadata.md \
+	doc/auto-session-real64.md doc/embedding-build-preflight.md \
+	doc/fea-embedding-integration.md doc/gesolve-session-real64.md \
+	doc/shared-split-rebind.md doc/tracked-payload-budget.md \
+	doc/generic-sparse-real64-view.md \
+	doc/certified-auto-recovery.md doc/typed-spectral-embedding.md \
+	doc/managed-sparse-fea-metadata.md \
+	examples/fea_embedding/CMakeLists.txt \
+	examples/fea_embedding/embedding_real64.c \
+	examples/fea_embedding/README.md doc/ilutp.md \
+	doc/parametric-csr.md doc/split-csr-import.md \
+	doc/native-fallback.md doc/ruiz-scaling.md \
+	doc/structural-reuse.md include/lis_matrix_split_view.h \
+	doc/vector-mfamg.md examples/fea_quickstart/ADVANCED.md \
+	examples/fea_quickstart/CONTACT.md \
+	examples/fea_quickstart/README.md \
+	examples/fea_quickstart/bench_ilutp_levels.c \
+	examples/fea_quickstart/bench_ilutp_matrix.py \
+	examples/fea_quickstart/benchmark_advanced.py \
+	examples/fea_quickstart/fea_advanced.c \
+	examples/fea_quickstart/fea_advanced_elasticity.h \
+	examples/fea_quickstart/fea_advanced_portfolio.h \
+	examples/fea_quickstart/fea_auto.py \
+	examples/fea_quickstart/fea_bench.c \
+	examples/fea_quickstart/fea_contact.c \
+	examples/fea_quickstart/fea_dof_scale.h \
+	examples/fea_quickstart/fea_next.c \
+	examples/fea_quickstart/fea_rbm.h \
+	examples/fea_quickstart/fea_typed.c \
+	examples/fea_quickstart/prepare_contact.py \
+	examples/fea_quickstart/test_advanced.py \
+	examples/fea_quickstart/test_auto.py \
+	examples/fea_quickstart/test_block_pcg.c \
+	examples/fea_quickstart/test_contact.py \
+	examples/fea_quickstart/test_ilutp_tri_levels.c \
+	examples/fea_quickstart/test_kkt_dense.c \
+	examples/fea_quickstart/test_memory_budget.py \
+	examples/fea_quickstart/test_next.py \
+	examples/fea_quickstart/test_next_features.sh \
+	examples/fea_quickstart/test_portfolio_guards.c \
+	examples/fea_quickstart/test_profiles.py \
+	examples/fea_quickstart/test_rbm.c \
+	examples/fea_quickstart/test_time_order.c \
+	examples/fea_vector_amg/README.md \
+	examples/fea_vector_amg/elasticity.c \
+	examples/fea_vector_amg/fea_q1.h \
+	examples/fea_quickstart/MULTIPHYSICS.md \
+	examples/fea_quickstart/fea_multiphysics.c \
+	examples/fea_quickstart/fea_multiphysics_blocks.h \
+	examples/fea_quickstart/fea_multiphysics_spectral.h \
+	examples/fea_quickstart/test_multiphysics.py \
+	examples/fea_quickstart/ARC_LENGTH.md \
+	examples/fea_quickstart/benchmark_arc_network.py \
+	examples/fea_quickstart/fea_arc_length.c \
+	examples/fea_quickstart/test_arc_length.py \
+	examples/fea_quickstart/test_arc_pc_guards.c \
+	doc/ilutp_contact_ccx_v2_benchmarks.md \
+	tools/run_native_ilutp_contact.py \
+	tools/test_run_native_ilutp_contact.py doc/Makefile \
+	doc/double-double.eps doc/irises_korin.eps doc/lis-ug-en.tex \
+	doc/lis-ug-en.pdf doc/lis-ug-ja.tex doc/lis-ug-ja.pdf \
+	doc/man/man1/lsolve.1 doc/man/man1/esolve.1 \
+	doc/man/man1/esolver.1 doc/man/man1/gesolve.1 \
+	doc/man/man1/gesolver.1 doc/man/man1/hpcg_kernel.1 \
+	doc/man/man1/hpcg_spmvtest.1 doc/man/man1/spmvtest1.1 \
+	doc/man/man1/spmvtest2.1 doc/man/man1/spmvtest2b.1 \
+	doc/man/man1/spmvtest3.1 doc/man/man1/spmvtest3b.1 \
+	doc/man/man1/spmvtest4.1 doc/man/man1/spmvtest5.1 \
+	doc/man/man3/lis.3 doc/man/man3/lis_array_abs.3 \
+	doc/man/man3/lis_array_axpy.3 doc/man/man3/lis_array_axpyz.3 \
+	doc/man/man3/lis_array_cgs.3 doc/man/man3/lis_array_copy.3 \
+	doc/man/man3/lis_array_dot.3 doc/man/man3/lis_array_nhdot.3 \
+	doc/man/man3/lis_array_ge.3 doc/man/man3/lis_array_matmat.3 \
+	doc/man/man3/lis_array_matmat_ns.3 \
+	doc/man/man3/lis_array_matvec.3 \
+	doc/man/man3/lis_array_matvec_ns.3 \
+	doc/man/man3/lis_array_matvect.3 doc/man/man3/lis_array_mgs.3 \
+	doc/man/man3/lis_array_nrm1.3 doc/man/man3/lis_array_nrm2.3 \
+	doc/man/man3/lis_array_nrmi.3 doc/man/man3/lis_array_pdiv.3 \
+	doc/man/man3/lis_array_pmul.3 doc/man/man3/lis_array_qr.3 \
+	doc/man/man3/lis_array_reciprocal.3 \
+	doc/man/man3/lis_array_conjugate.3 \
+	doc/man/man3/lis_array_scale.3 \
+	doc/man/man3/lis_array_set_all.3 \
+	doc/man/man3/lis_array_shift.3 doc/man/man3/lis_array_solve.3 \
+	doc/man/man3/lis_array_sum.3 doc/man/man3/lis_array_swap.3 \
+	doc/man/man3/lis_array_xpay.3 doc/man/man3/lis_esolve.3 \
+	doc/man/man3/lis_gesolve.3 doc/man/man3/lis_esolver_create.3 \
+	doc/man/man3/lis_esolver_destroy.3 \
+	doc/man/man3/lis_esolver_get_esolver.3 \
+	doc/man/man3/lis_esolver_get_esolvername.3 \
+	doc/man/man3/lis_esolver_get_evalues.3 \
+	doc/man/man3/lis_esolver_get_evectors.3 \
+	doc/man/man3/lis_esolver_get_iter.3 \
+	doc/man/man3/lis_esolver_get_iterex.3 \
+	doc/man/man3/lis_esolver_get_iters.3 \
+	doc/man/man3/lis_esolver_get_residualnorm.3 \
+	doc/man/man3/lis_esolver_get_residualnorms.3 \
+	doc/man/man3/lis_esolver_get_rhistory.3 \
+	doc/man/man3/lis_esolver_get_specific_evalue.3 \
+	doc/man/man3/lis_esolver_get_specific_evector.3 \
+	doc/man/man3/lis_esolver_get_specific_iter.3 \
+	doc/man/man3/lis_esolver_get_specific_residualnorm.3 \
+	doc/man/man3/lis_esolver_get_status.3 \
+	doc/man/man3/lis_esolver_get_time.3 \
+	doc/man/man3/lis_esolver_get_timeex.3 \
+	doc/man/man3/lis_esolver_set_option.3 \
+	doc/man/man3/lis_esolver_set_optionC.3 \
+	doc/man/man3/lis_finalize.3 doc/man/man3/lis_initialize.3 \
+	doc/man/man3/lis_input.3 doc/man/man3/lis_input_matrix.3 \
+	doc/man/man3/lis_input_vector.3 \
+	doc/man/man3/lis_matrix_assemble.3 \
+	doc/man/man3/lis_matrix_axpy.3 doc/man/man3/lis_matrix_axpyz.3 \
+	doc/man/man3/lis_matrix_convert.3 \
+	doc/man/man3/lis_matrix_copy.3 \
+	doc/man/man3/lis_matrix_create.3 \
+	doc/man/man3/lis_matrix_destroy.3 \
+	doc/man/man3/lis_matrix_duplicate.3 \
+	doc/man/man3/lis_matrix_get_diagonal.3 \
+	doc/man/man3/lis_matrix_get_nnz.3 \
+	doc/man/man3/lis_matrix_get_range.3 \
+	doc/man/man3/lis_matrix_get_size.3 \
+	doc/man/man3/lis_matrix_get_type.3 \
+	doc/man/man3/lis_matrix_malloc.3 \
+	doc/man/man3/lis_matrix_scale.3 \
+	doc/man/man3/lis_matrix_set_blocksize.3 \
+	doc/man/man3/lis_matrix_set_bsc.3 \
+	doc/man/man3/lis_matrix_set_bsr.3 \
+	doc/man/man3/lis_matrix_set_coo.3 \
+	doc/man/man3/lis_matrix_set_csc.3 \
+	doc/man/man3/lis_matrix_set_csr.3 \
+	doc/man/man3/lis_matrix_set_dia.3 \
+	doc/man/man3/lis_matrix_set_dns.3 \
+	doc/man/man3/lis_matrix_set_ell.3 \
+	doc/man/man3/lis_matrix_set_jad.3 \
+	doc/man/man3/lis_matrix_set_msr.3 \
+	doc/man/man3/lis_matrix_set_size.3 \
+	doc/man/man3/lis_matrix_set_type.3 \
+	doc/man/man3/lis_matrix_set_value.3 \
+	doc/man/man3/lis_matrix_set_vbr.3 \
+	doc/man/man3/lis_matrix_shift_diagonal.3 \
+	doc/man/man3/lis_matrix_unset.3 doc/man/man3/lis_matrix_xpay.3 \
+	doc/man/man3/lis_matvec.3 doc/man/man3/lis_matvect.3 \
+	doc/man/man3/lis_output.3 doc/man/man3/lis_output_matrix.3 \
+	doc/man/man3/lis_output_vector.3 doc/man/man3/lis_solve.3 \
+	doc/man/man3/lis_solve_kernel.3 \
+	doc/man/man3/lis_solver_create.3 \
+	doc/man/man3/lis_solver_destroy.3 \
+	doc/man/man3/lis_solver_get_iter.3 \
+	doc/man/man3/lis_solver_get_iterex.3 \
+	doc/man/man3/lis_solver_get_precon.3 \
+	doc/man/man3/lis_solver_get_preconname.3 \
+	doc/man/man3/lis_solver_get_residualnorm.3 \
+	doc/man/man3/lis_solver_get_rhistory.3 \
+	doc/man/man3/lis_solver_get_solver.3 \
+	doc/man/man3/lis_solver_get_solvername.3 \
+	doc/man/man3/lis_solver_get_status.3 \
+	doc/man/man3/lis_solver_get_time.3 \
+	doc/man/man3/lis_solver_get_timeex.3 \
+	doc/man/man3/lis_solver_set_option.3 \
+	doc/man/man3/lis_solver_set_optionC.3 \
+	doc/man/man3/lis_vector_abs.3 doc/man/man3/lis_vector_axpy.3 \
+	doc/man/man3/lis_vector_axpyz.3 doc/man/man3/lis_vector_copy.3 \
+	doc/man/man3/lis_vector_create.3 \
+	doc/man/man3/lis_vector_destroy.3 \
+	doc/man/man3/lis_vector_dot.3 doc/man/man3/lis_vector_nhdot.3 \
+	doc/man/man3/lis_vector_duplicate.3 \
+	doc/man/man3/lis_vector_gather.3 \
+	doc/man/man3/lis_vector_get_range.3 \
+	doc/man/man3/lis_vector_get_size.3 \
+	doc/man/man3/lis_vector_get_value.3 \
+	doc/man/man3/lis_vector_get_values.3 \
+	doc/man/man3/lis_vector_get_values_indexed.3 \
+	doc/man/man3/lis_vector_get_values_strided.3 \
+	doc/man/man3/lis_vector_nrm1.3 doc/man/man3/lis_vector_nrm2.3 \
+	doc/man/man3/lis_vector_nrmi.3 doc/man/man3/lis_vector_pdiv.3 \
+	doc/man/man3/lis_vector_pmul.3 \
+	doc/man/man3/lis_vector_reciprocal.3 \
+	doc/man/man3/lis_vector_conjugate.3 \
+	doc/man/man3/lis_vector_scale.3 \
+	doc/man/man3/lis_vector_scatter.3 \
+	doc/man/man3/lis_vector_set_all.3 \
+	doc/man/man3/lis_vector_set_size.3 \
+	doc/man/man3/lis_vector_set_value.3 \
+	doc/man/man3/lis_vector_set_values.3 \
+	doc/man/man3/lis_vector_set_values_strided.3 \
+	doc/man/man3/lis_vector_set_values_indexed.3 \
+	doc/man/man3/lis_vector_set_value_strided.3 \
+	doc/man/man3/lis_vector_set_values_from_vector.3 \
+	doc/man/man3/lis_vector_shift.3 doc/man/man3/lis_vector_sum.3 \
+	doc/man/man3/lis_vector_swap.3 doc/man/man3/lis_vector_xpay.3 \
+	doc/man/man3/lis_wtime.3 doc/man/man3/lis_array_abs.3f \
+	doc/man/man3/lis_array_axpy.3f doc/man/man3/lis_array_axpyz.3f \
+	doc/man/man3/lis_array_cgs.3f doc/man/man3/lis_array_copy.3f \
+	doc/man/man3/lis_array_dot.3f doc/man/man3/lis_array_nhdot.3f \
+	doc/man/man3/lis_array_ge.3f doc/man/man3/lis_array_matmat.3f \
+	doc/man/man3/lis_array_matmat_ns.3f \
+	doc/man/man3/lis_array_matvec.3f \
+	doc/man/man3/lis_array_matvec_ns.3f \
+	doc/man/man3/lis_array_matvect.3f \
+	doc/man/man3/lis_array_mgs.3f doc/man/man3/lis_array_nrm1.3f \
+	doc/man/man3/lis_array_nrm2.3f doc/man/man3/lis_array_nrmi.3f \
+	doc/man/man3/lis_array_pdiv.3f doc/man/man3/lis_array_pmul.3f \
+	doc/man/man3/lis_array_qr.3f \
+	doc/man/man3/lis_array_reciprocal.3f \
+	doc/man/man3/lis_array_conjugate.3f \
+	doc/man/man3/lis_array_scale.3f \
+	doc/man/man3/lis_array_set_all.3f \
+	doc/man/man3/lis_array_shift.3f \
+	doc/man/man3/lis_array_solve.3f doc/man/man3/lis_array_sum.3f \
+	doc/man/man3/lis_array_swap.3f doc/man/man3/lis_array_xpay.3f \
+	doc/man/man3/lis_esolve.3f doc/man/man3/lis_gesolve.3f \
+	doc/man/man3/lis_esolver_create.3f \
+	doc/man/man3/lis_esolver_destroy.3f \
+	doc/man/man3/lis_esolver_get_esolver.3f \
+	doc/man/man3/lis_esolver_get_esolvername.3f \
+	doc/man/man3/lis_esolver_get_evalues.3f \
+	doc/man/man3/lis_esolver_get_evectors.3f \
+	doc/man/man3/lis_esolver_get_iter.3f \
+	doc/man/man3/lis_esolver_get_iterex.3f \
+	doc/man/man3/lis_esolver_get_iters.3f \
+	doc/man/man3/lis_esolver_get_residualnorm.3f \
+	doc/man/man3/lis_esolver_get_residualnorms.3f \
+	doc/man/man3/lis_esolver_get_rhistory.3f \
+	doc/man/man3/lis_esolver_get_specific_evalue.3f \
+	doc/man/man3/lis_esolver_get_specific_evector.3f \
+	doc/man/man3/lis_esolver_get_specific_iter.3f \
+	doc/man/man3/lis_esolver_get_specific_residualnorm.3f \
+	doc/man/man3/lis_esolver_get_status.3f \
+	doc/man/man3/lis_esolver_get_time.3f \
+	doc/man/man3/lis_esolver_get_timeex.3f \
+	doc/man/man3/lis_esolver_set_option.3f \
+	doc/man/man3/lis_esolver_set_optionC.3f \
+	doc/man/man3/lis_finalize.3f doc/man/man3/lis_initialize.3f \
+	doc/man/man3/lis_input.3f doc/man/man3/lis_input_matrix.3f \
+	doc/man/man3/lis_input_vector.3f \
+	doc/man/man3/lis_matrix_assemble.3f \
+	doc/man/man3/lis_matrix_axpy.3f \
+	doc/man/man3/lis_matrix_axpyz.3f \
+	doc/man/man3/lis_matrix_convert.3f \
+	doc/man/man3/lis_matrix_copy.3f \
+	doc/man/man3/lis_matrix_create.3f \
+	doc/man/man3/lis_matrix_destroy.3f \
+	doc/man/man3/lis_matrix_duplicate.3f \
+	doc/man/man3/lis_matrix_get_diagonal.3f \
+	doc/man/man3/lis_matrix_get_range.3f \
+	doc/man/man3/lis_matrix_get_size.3f \
+	doc/man/man3/lis_matrix_get_type.3f \
+	doc/man/man3/lis_matrix_get_nnz.3f \
+	doc/man/man3/lis_matrix_malloc.3f \
+	doc/man/man3/lis_matrix_scale.3f \
+	doc/man/man3/lis_matrix_set_blocksize.3f \
+	doc/man/man3/lis_matrix_set_bsc.3f \
+	doc/man/man3/lis_matrix_set_bsr.3f \
+	doc/man/man3/lis_matrix_set_coo.3f \
+	doc/man/man3/lis_matrix_set_csc.3f \
+	doc/man/man3/lis_matrix_set_csr.3f \
+	doc/man/man3/lis_matrix_set_dia.3f \
+	doc/man/man3/lis_matrix_set_dns.3f \
+	doc/man/man3/lis_matrix_set_ell.3f \
+	doc/man/man3/lis_matrix_set_jad.3f \
+	doc/man/man3/lis_matrix_set_msr.3f \
+	doc/man/man3/lis_matrix_set_size.3f \
+	doc/man/man3/lis_matrix_set_type.3f \
+	doc/man/man3/lis_matrix_set_value.3f \
+	doc/man/man3/lis_matrix_set_vbr.3f \
+	doc/man/man3/lis_matrix_shift_diagonal.3f \
+	doc/man/man3/lis_matrix_unset.3f \
+	doc/man/man3/lis_matrix_xpay.3f doc/man/man3/lis_matvec.3f \
+	doc/man/man3/lis_matvect.3f doc/man/man3/lis_output.3f \
+	doc/man/man3/lis_output_matrix.3f \
+	doc/man/man3/lis_output_vector.3f doc/man/man3/lis_solve.3f \
+	doc/man/man3/lis_gesolve_lobpcg.3f \
+	doc/man/man3/lis_gesolve_lobpcg.3 \
+	doc/man/man3/lis_gesolve_lobpcg_ex.3f \
+	doc/man/man3/lis_gesolve_lobpcg_ex.3 \
+	doc/man/man3/lis_gesolve_lobpcg_with_precon.3f \
+	doc/man/man3/lis_gesolve_lobpcg_ex_with_precon.3f \
+	doc/man/man3/lis_matrix_diagnose_singularity_v1.3 \
+	doc/man/man3/lis_matrix_diagnose_singularity_v1.3f \
+	doc/man/man3/lis_solve_block_cg.3 \
+	doc/man/man3/lis_solve_block_pcg_diag.3 \
+	doc/man/man3/lis_solve_block_cg.3f \
+	doc/man/man3/lis_solve_block_fgmres.3 \
+	doc/man/man3/lis_solve_block_fgmres.3f \
+	doc/man/man3/lis_solve_block_fgmres_with_precon.3f \
+	doc/man/man3/lis_solve_kernel.3f \
+	doc/man/man3/lis_solver_create.3f \
+	doc/man/man3/lis_solver_destroy.3f \
+	doc/man/man3/lis_solver_get_iter.3f \
+	doc/man/man3/lis_solver_get_iterex.3f \
+	doc/man/man3/lis_solver_get_precon.3f \
+	doc/man/man3/lis_solver_get_preconname.3f \
+	doc/man/man3/lis_solver_get_residualnorm.3f \
+	doc/man/man3/lis_solver_get_rhistory.3f \
+	doc/man/man3/lis_solver_get_solver.3f \
+	doc/man/man3/lis_solver_get_solvername.3f \
+	doc/man/man3/lis_solver_get_status.3f \
+	doc/man/man3/lis_solver_set_near_nullspace_balanced.3f \
+	doc/man/man3/lis_solver_set_sequence_mfamg_adaptive.3f \
+	doc/man/man3/lis_solver_set_near_nullspace.3f \
+	doc/man/man3/lis_solver_set_amg_coarse_basis.3f \
+	doc/man/man3/lis_solver_set_sequence_policy.3f \
+	doc/man/man3/lis_solver_set_sequence_precon_refresh_policy.3 \
+	doc/man/man3/lis_solver_set_sequence_precon_refresh_policy.3f \
+	doc/man/man3/lis_solver_get_sequence_precon_refresh_policy.3 \
+	doc/man/man3/lis_solver_get_sequence_precon_refresh_policy.3f \
+	doc/man/man3/lis_solver_set_sequence_precon_max_age.3 \
+	doc/man/man3/lis_solver_set_sequence_precon_max_age.3f \
+	doc/man/man3/lis_solver_get_sequence_precon_max_age.3 \
+	doc/man/man3/lis_solver_get_sequence_precon_max_age.3f \
+	doc/man/man3/lis_solver_get_sequence_precon_age.3f \
+	doc/man/man3/lis_solve_sequence.3f \
+	doc/man/man3/lis_matrix_mark_values_changed.3f \
+	doc/man/man3/lis_solver_get_time.3f \
+	doc/man/man3/lis_solver_get_timeex.3f \
+	doc/man/man3/lis_solver_set_option.3f \
+	doc/man/man3/lis_solver_set_optionC.3f \
+	doc/man/man3/lis_vector_abs.3f doc/man/man3/lis_vector_axpy.3f \
+	doc/man/man3/lis_vector_axpyz.3f \
+	doc/man/man3/lis_vector_copy.3f \
+	doc/man/man3/lis_vector_create.3f \
+	doc/man/man3/lis_vector_destroy.3f \
+	doc/man/man3/lis_vector_dot.3f \
+	doc/man/man3/lis_vector_nhdot.3f \
+	doc/man/man3/lis_vector_duplicate.3f \
+	doc/man/man3/lis_vector_gather.3f \
+	doc/man/man3/lis_vector_get_range.3f \
+	doc/man/man3/lis_vector_get_size.3f \
+	doc/man/man3/lis_vector_get_value.3f \
+	doc/man/man3/lis_vector_get_values.3f \
+	doc/man/man3/lis_vector_get_values_indexed.3f \
+	doc/man/man3/lis_vector_get_values_strided.3f \
+	doc/man/man3/lis_vector_nrm1.3f \
+	doc/man/man3/lis_vector_nrm2.3f \
+	doc/man/man3/lis_vector_nrmi.3f \
+	doc/man/man3/lis_vector_pdiv.3f \
+	doc/man/man3/lis_vector_pmul.3f \
+	doc/man/man3/lis_vector_reciprocal.3f \
+	doc/man/man3/lis_vector_conjugate.3f \
+	doc/man/man3/lis_vector_scale.3f \
+	doc/man/man3/lis_vector_scatter.3f \
+	doc/man/man3/lis_vector_set_all.3f \
+	doc/man/man3/lis_vector_set_size.3f \
+	doc/man/man3/lis_vector_set_value.3f \
+	doc/man/man3/lis_vector_set_values.3f \
+	doc/man/man3/lis_vector_set_values_strided.3f \
+	doc/man/man3/lis_vector_set_values_indexed.3f \
+	doc/man/man3/lis_vector_set_value_strided.3f \
+	doc/man/man3/lis_vector_set_values_from_vector.3f \
+	doc/man/man3/lis_vector_shift.3f \
+	doc/man/man3/lis_vector_sum.3f doc/man/man3/lis_vector_swap.3f \
+	doc/man/man3/lis_vector_xpay.3f doc/man/man3/lis_wtime.3f \
+	doc/storage01.eps doc/storage01_mpi.eps doc/storage02.eps \
+	doc/storage02_mpi.eps doc/storage03.eps doc/storage03_mpi.eps \
+	doc/storage04.eps doc/storage04_mpi.eps doc/storage04_omp.eps \
+	doc/storage05.eps doc/storage05_mpi.eps doc/storage06.eps \
+	doc/storage06_mpi.eps doc/storage06_omp.eps doc/storage07.eps \
+	doc/storage07_mpi.eps doc/storage08.eps doc/storage08_mpi.eps \
+	doc/storage09.eps doc/storage09_mpi.eps doc/storage10.eps \
+	doc/storage10_mpi.eps doc/storage11.eps doc/storage11_mpi.eps \
+	graphics/README graphics/gnuplot1.sh graphics/gnuplot1.bat \
+	graphics/gnuplot1.plt graphics/gnuplot1b.sh \
+	graphics/gnuplot1b.bat graphics/gnuplot1b.plt \
+	graphics/gnuplot2.sh graphics/gnuplot2.bat \
+	graphics/gnuplot2.plt graphics/gnuplot3.sh \
+	graphics/gnuplot3.bat graphics/gnuplot3.plt \
+	graphics/gnuplot4.sh graphics/gnuplot4.bat \
+	graphics/gnuplot4.plt graphics/gnuplot4b.sh \
+	graphics/gnuplot4b.bat graphics/gnuplot4b.plt \
+	graphics/gnuplot5.sh graphics/gnuplot5.bat \
+	graphics/gnuplot5.plt reconfigure.sh win/Makefile.in \
+	win/README win/configure.bat \
+	tools/differential_schur_stdlib.py doc/ilutp-symbolic.md \
+	test/testilutp_symbolic.c test/testilutp_level_alloc.c \
+	test/testilutp_direct_fp32.c test/test_native_nd.c \
+	test/test_native_nd_solver.c test/test_native_nd_alloc.c \
+	test/test_nd_unsplit.c test/test_native_nd_quality.c \
+	test/test_native_nd_guard_alloc.c configure-opencl.sh \
+	OPENCL.md tools/build_opencl_spirv.py \
+	tools/benchmark_opencl.py \
+	tools/calculix_matrixstorage_to_mtx.py tools/qualify_opencl.py \
+	test/test_opencl_tools.py OPENCL_AUDIT_FOLLOWUP.md \
+	tools/benchmark_opencl_reuse.py tools/benchmark_spmv_policy.py \
+	tools/benchmark_spmv_tune.py doc/opencl-fp32.md \
+	doc/opencl-upstream-review.md tools/qualify_opencl_fp32.py \
+	tools/install_opencl_autotools.sh \
+	tools/regenerate_opencl_autotools.sh \
+	doc/opencl-recycling-stage6.md \
+	tools/qualify_opencl_recycling.py
 man_MANS = doc/man/man1/lsolve.1 \
              doc/man/man1/esolve.1 \
              doc/man/man1/esolver.1 \
@@ -896,6 +927,8 @@ man_MANS = doc/man/man1/lsolve.1 \
              doc/man/man3/lis_vector_get_size.3 \
              doc/man/man3/lis_vector_get_value.3 \
              doc/man/man3/lis_vector_get_values.3 \
+             doc/man/man3/lis_vector_get_values_indexed.3 \
+             doc/man/man3/lis_vector_get_values_strided.3 \
              doc/man/man3/lis_vector_nrm1.3 \
              doc/man/man3/lis_vector_nrm2.3 \
              doc/man/man3/lis_vector_nrmi.3 \
@@ -908,6 +941,10 @@ man_MANS = doc/man/man1/lsolve.1 \
              doc/man/man3/lis_vector_set_size.3 \
              doc/man/man3/lis_vector_set_value.3 \
              doc/man/man3/lis_vector_set_values.3 \
+             doc/man/man3/lis_vector_set_values_strided.3 \
+             doc/man/man3/lis_vector_set_values_indexed.3 \
+             doc/man/man3/lis_vector_set_value_strided.3 \
+             doc/man/man3/lis_vector_set_values_from_vector.3 \
              doc/man/man3/lis_vector_shift.3 \
              doc/man/man3/lis_vector_sum.3 \
              doc/man/man3/lis_vector_swap.3 \
@@ -1002,6 +1039,20 @@ man_MANS = doc/man/man1/lsolve.1 \
              doc/man/man3/lis_output_matrix.3f \
              doc/man/man3/lis_output_vector.3f \
              doc/man/man3/lis_solve.3f \
+             doc/man/man3/lis_gesolve_lobpcg.3f \
+             doc/man/man3/lis_gesolve_lobpcg.3 \
+             doc/man/man3/lis_gesolve_lobpcg_ex.3f \
+             doc/man/man3/lis_gesolve_lobpcg_ex.3 \
+             doc/man/man3/lis_gesolve_lobpcg_with_precon.3f \
+             doc/man/man3/lis_gesolve_lobpcg_ex_with_precon.3f \
+             doc/man/man3/lis_matrix_diagnose_singularity_v1.3 \
+             doc/man/man3/lis_matrix_diagnose_singularity_v1.3f \
+             doc/man/man3/lis_solve_block_cg.3 \
+             doc/man/man3/lis_solve_block_pcg_diag.3 \
+             doc/man/man3/lis_solve_block_cg.3f \
+             doc/man/man3/lis_solve_block_fgmres.3 \
+             doc/man/man3/lis_solve_block_fgmres.3f \
+             doc/man/man3/lis_solve_block_fgmres_with_precon.3f \
              doc/man/man3/lis_solve_kernel.3f \
              doc/man/man3/lis_solver_create.3f \
              doc/man/man3/lis_solver_destroy.3f \
@@ -1014,6 +1065,22 @@ man_MANS = doc/man/man1/lsolve.1 \
              doc/man/man3/lis_solver_get_solver.3f \
              doc/man/man3/lis_solver_get_solvername.3f \
              doc/man/man3/lis_solver_get_status.3f \
+             doc/man/man3/lis_solver_set_near_nullspace_balanced.3f \
+             doc/man/man3/lis_solver_set_sequence_mfamg_adaptive.3f \
+             doc/man/man3/lis_solver_set_near_nullspace.3f \
+             doc/man/man3/lis_solver_set_amg_coarse_basis.3f \
+             doc/man/man3/lis_solver_set_sequence_policy.3f \
+             doc/man/man3/lis_solver_set_sequence_precon_refresh_policy.3 \
+             doc/man/man3/lis_solver_set_sequence_precon_refresh_policy.3f \
+             doc/man/man3/lis_solver_get_sequence_precon_refresh_policy.3 \
+             doc/man/man3/lis_solver_get_sequence_precon_refresh_policy.3f \
+             doc/man/man3/lis_solver_set_sequence_precon_max_age.3 \
+             doc/man/man3/lis_solver_set_sequence_precon_max_age.3f \
+             doc/man/man3/lis_solver_get_sequence_precon_max_age.3 \
+             doc/man/man3/lis_solver_get_sequence_precon_max_age.3f \
+             doc/man/man3/lis_solver_get_sequence_precon_age.3f \
+             doc/man/man3/lis_solve_sequence.3f \
+             doc/man/man3/lis_matrix_mark_values_changed.3f \
              doc/man/man3/lis_solver_get_time.3f \
              doc/man/man3/lis_solver_get_timeex.3f \
              doc/man/man3/lis_solver_set_option.3f \
@@ -1030,6 +1097,8 @@ man_MANS = doc/man/man1/lsolve.1 \
              doc/man/man3/lis_vector_get_size.3f \
              doc/man/man3/lis_vector_get_value.3f \
              doc/man/man3/lis_vector_get_values.3f \
+             doc/man/man3/lis_vector_get_values_indexed.3f \
+             doc/man/man3/lis_vector_get_values_strided.3f \
              doc/man/man3/lis_vector_nrm1.3f \
              doc/man/man3/lis_vector_nrm2.3f \
              doc/man/man3/lis_vector_nrmi.3f \
@@ -1039,6 +1108,10 @@ man_MANS = doc/man/man1/lsolve.1 \
              doc/man/man3/lis_vector_set_size.3f \
              doc/man/man3/lis_vector_set_value.3f \
              doc/man/man3/lis_vector_set_values.3f \
+             doc/man/man3/lis_vector_set_values_strided.3f \
+             doc/man/man3/lis_vector_set_values_indexed.3f \
+             doc/man/man3/lis_vector_set_value_strided.3f \
+             doc/man/man3/lis_vector_set_values_from_vector.3f \
              doc/man/man3/lis_vector_xpay.3f \
              doc/man/man3/lis_wtime.3f
 

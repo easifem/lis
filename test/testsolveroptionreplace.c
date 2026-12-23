@@ -1,5 +1,6 @@
 #include "lis.h"
 #include "lis_solver_options.h"
+#include "lis_solver_capabilities.h"
 #include <stdio.h>
 #include <math.h>
 #include <string.h>
@@ -156,6 +157,561 @@ done:
     return failed;
 }
 
+
+/*
+ * GCRO-DR options have dedicated solver fields, outside the normal option
+ * arrays.  Replacing a complete profile must copy all of them, detect
+ * changes to any one, restore omitted defaults and avoid invalidating
+ * reusable state for an equivalent effective profile.
+ */
+static int check_gcrodr_profile_settings(void)
+{
+    LIS_SOLVER s=NULL,defaults=NULL;
+    LIS_INT err,changed;
+    int failed=0;
+
+    err=lis_solver_create(&s);
+    if(err) return 1;
+    err=lis_solver_create(&defaults);
+    if(err)
+    {
+        lis_solver_destroy(s);
+        return 1;
+    }
+
+    err=lis_solver_set_option_replace(
+        "-i gcrodr -p none -gcrodr_keep 5 "
+        "-gcrodr_keep_quality 0.82 -gcrodr_reject_quality 0.22",s);
+    if(err || s->recycle_target_dim!=5 ||
+       s->recycle_keep_threshold!=(LIS_REAL)0.82 ||
+       s->recycle_reject_threshold!=(LIS_REAL)0.22)
+    {
+        fprintf(stderr,"GCRO-DR profile fields not copied\n");
+        failed=1; goto done;
+    }
+
+    /* Effective profile equality must not clear an existing recycle. */
+    s->recycle_valid=LIS_TRUE;
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-gcrodr_reject_quality 0.22 -p none -gcrodr_keep 5 "
+        "-gcrodr_keep_quality 0.82 -i gcrodr",s,&changed);
+    if(err || changed!=LIS_FALSE || s->recycle_valid!=LIS_TRUE)
+    {
+        fprintf(stderr,"equivalent GCRO-DR profile invalidated recycle\n");
+        failed=1; goto done;
+    }
+
+    /* Change only the number of vectors. */
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-i gcrodr -p none -gcrodr_keep 6 "
+        "-gcrodr_keep_quality 0.82 -gcrodr_reject_quality 0.22",s,&changed);
+    if(err || changed!=LIS_TRUE || s->recycle_valid!=LIS_FALSE ||
+       s->recycle_target_dim!=6)
+    {
+        fprintf(stderr,"GCRO-DR keep-only profile change not detected\n");
+        failed=1; goto done;
+    }
+
+    /* Change only the keep-quality policy. */
+    s->recycle_valid=LIS_TRUE;
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-i gcrodr -p none -gcrodr_keep 6 "
+        "-gcrodr_keep_quality 0.75 -gcrodr_reject_quality 0.22",s,&changed);
+    if(err || changed!=LIS_TRUE || s->recycle_valid!=LIS_FALSE ||
+       s->recycle_keep_threshold!=(LIS_REAL)0.75)
+    {
+        fprintf(stderr,"GCRO-DR keep-quality-only profile change not detected\n");
+        failed=1; goto done;
+    }
+
+    /* Change only the reject-quality policy. */
+    s->recycle_valid=LIS_TRUE;
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-i gcrodr -p none -gcrodr_keep 6 "
+        "-gcrodr_keep_quality 0.75 -gcrodr_reject_quality 0.10",s,&changed);
+    if(err || changed!=LIS_TRUE || s->recycle_valid!=LIS_FALSE ||
+       s->recycle_reject_threshold!=(LIS_REAL)0.10)
+    {
+        fprintf(stderr,"GCRO-DR reject-quality-only profile change not detected\n");
+        failed=1; goto done;
+    }
+
+    /* Parse failure must leave the active profile and recycle intact. */
+    s->recycle_valid=LIS_TRUE;
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-i gcrodr -p none -gcrodr_keep 9 "
+        "-gcrodr_keep_quality 1.7 -gcrodr_reject_quality 0.10",s,&changed);
+    if(err==LIS_SUCCESS || changed!=LIS_FALSE ||
+       s->recycle_valid!=LIS_TRUE || s->recycle_target_dim!=6 ||
+       s->recycle_keep_threshold!=(LIS_REAL)0.75 ||
+       s->recycle_reject_threshold!=(LIS_REAL)0.10)
+    {
+        fprintf(stderr,"invalid GCRO-DR profile changed active settings\n");
+        failed=1; goto done;
+    }
+
+    /* Compare omitted options with a genuinely fresh solver, so a change
+     * in documented defaults does not make this regression obsolete. */
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed("-i gcrodr -p none",s,&changed);
+    if(err || changed!=LIS_TRUE || s->recycle_valid!=LIS_FALSE ||
+       s->recycle_target_dim!=defaults->recycle_target_dim ||
+       s->recycle_keep_threshold!=defaults->recycle_keep_threshold ||
+       s->recycle_reject_threshold!=defaults->recycle_reject_threshold)
+    {
+        fprintf(stderr,"GCRO-DR omitted defaults not restored\n");
+        failed=1; goto done;
+    }
+
+    s->recycle_valid=LIS_TRUE;
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed("-p none -i gcrodr",s,&changed);
+    if(err || changed!=LIS_FALSE || s->recycle_valid!=LIS_TRUE)
+    {
+        fprintf(stderr,"GCRO-DR default profile unexpectedly invalidated\n");
+        failed=1;
+    }
+
+done:
+    lis_solver_destroy(defaults);
+    lis_solver_destroy(s);
+    printf("GCRODR_OPTION_PROFILE %s\n",failed?"FAILED":"PASSED");
+    return failed;
+}
+
+/*
+ * FGCRO-DR's private state owns W/Z/C.  Full profile replacements must
+ * compare and copy only k, keep/reject thresholds and update policy.
+ * Tests also cover default-vs-explicit-default equality and parse atomicity.
+ */
+static int check_fgcrodr_profile_settings(void)
+{
+    LIS_SOLVER s=NULL,defaults=NULL;
+    LIS_INT err,changed,k,update,dk,du;
+    LIS_REAL keep,reject,dkeep,dreject;
+    void *saved_state=NULL;
+    int failed=0;
+
+    err=lis_solver_create(&s);
+    if(err) return 1;
+    err=lis_solver_create(&defaults);
+    if(err) { lis_solver_destroy(s); return 1; }
+
+    err=lis_solver_get_fgcrodr_recycle_config(
+        defaults,&dk,&dkeep,&dreject,&du);
+    if(err) { failed=1; goto done; }
+
+    err=lis_solver_set_option_replace(
+        "-i fgcrodr -p none -fgcrodr_k 3 -fgcrodr_keep 0.83 "
+        "-fgcrodr_reject 0.23 -fgcrodr_update false",s);
+    if(err) { failed=1; goto done; }
+    err=lis_solver_get_fgcrodr_recycle_config(
+        s,&k,&keep,&reject,&update);
+    if(err || k!=3 || fabs((double)(keep-(LIS_REAL)0.83))>1.0e-12 ||
+       fabs((double)(reject-(LIS_REAL)0.23))>1.0e-12 ||
+       update!=LIS_FALSE || !s->fgcrodr_state)
+    {
+        fprintf(stderr,"FGCRO-DR profile fields not copied\n");
+        failed=1; goto done;
+    }
+    saved_state=s->fgcrodr_state;
+
+    /* Reordering a complete but identical profile must be a no-op. */
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-fgcrodr_update false -fgcrodr_reject 0.23 "
+        "-p none -fgcrodr_k 3 -fgcrodr_keep 0.83 -i fgcrodr",
+        s,&changed);
+    if(err || changed!=LIS_FALSE || s->fgcrodr_state!=saved_state)
+    {
+        fprintf(stderr,"FGCRO-DR equivalent profile was not a no-op\n");
+        failed=1; goto done;
+    }
+
+    /* Each of the four private configuration fields must be detected. */
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-i fgcrodr -p none -fgcrodr_k 6 -fgcrodr_keep 0.83 "
+        "-fgcrodr_reject 0.23 -fgcrodr_update false",s,&changed);
+    if(err || changed!=LIS_TRUE || s->fgcrodr_state!=saved_state)
+    {
+        fprintf(stderr,"FGCRO-DR k-only change missed\n");
+        failed=1; goto done;
+    }
+
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-i fgcrodr -p none -fgcrodr_k 6 -fgcrodr_keep 0.74 "
+        "-fgcrodr_reject 0.23 -fgcrodr_update false",s,&changed);
+    if(err || changed!=LIS_TRUE)
+    {
+        fprintf(stderr,"FGCRO-DR keep-only change missed\n");
+        failed=1; goto done;
+    }
+
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-i fgcrodr -p none -fgcrodr_k 6 -fgcrodr_keep 0.74 "
+        "-fgcrodr_reject 0.19 -fgcrodr_update false",s,&changed);
+    if(err || changed!=LIS_TRUE)
+    {
+        fprintf(stderr,"FGCRO-DR reject-only change missed\n");
+        failed=1; goto done;
+    }
+
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-i fgcrodr -p none -fgcrodr_k 6 -fgcrodr_keep 0.74 "
+        "-fgcrodr_reject 0.19 -fgcrodr_update true",s,&changed);
+    if(err || changed!=LIS_TRUE)
+    {
+        fprintf(stderr,"FGCRO-DR update-only change missed\n");
+        failed=1; goto done;
+    }
+
+    /* The active state must survive a rejected, freshly parsed profile. */
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-i fgcrodr -fgcrodr_k 8 -fgcrodr_keep 1.7",s,&changed);
+    if(err==LIS_SUCCESS || changed!=LIS_FALSE ||
+       s->fgcrodr_state!=saved_state)
+    {
+        fprintf(stderr,"Invalid FGCRO-DR profile was installed\n");
+        failed=1; goto done;
+    }
+    err=lis_solver_get_fgcrodr_recycle_config(
+        s,&k,&keep,&reject,&update);
+    if(err || k!=6 ||
+       fabs((double)(keep-(LIS_REAL)0.74))>1.0e-12 ||
+       fabs((double)(reject-(LIS_REAL)0.19))>1.0e-12 ||
+       update!=LIS_TRUE)
+    {
+        fprintf(stderr,"Invalid FGCRO-DR profile modified configuration\n");
+        failed=1; goto done;
+    }
+
+    /* NaN must not enter a profile: exact equality assumes finite settings. */
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-i fgcrodr -fgcrodr_keep nan",s,&changed);
+    if(err==LIS_SUCCESS || changed!=LIS_FALSE)
+    {
+        fprintf(stderr,"NaN FGCRO-DR keep was accepted\n");
+        failed=1; goto done;
+    }
+
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-i fgcrodr -fgcrodr_reject nan",s,&changed);
+    if(err==LIS_SUCCESS || changed!=LIS_FALSE)
+    {
+        fprintf(stderr,"NaN FGCRO-DR reject was accepted\n");
+        failed=1; goto done;
+    }
+
+    /* Empty FGCRO-DR configuration must restore actual defaults. */
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed("-i fgcrodr -p none",s,&changed);
+    if(err || changed!=LIS_TRUE || s->fgcrodr_state!=saved_state)
+    {
+        fprintf(stderr,"FGCRO-DR defaults not restored by profile\n");
+        failed=1; goto done;
+    }
+    err=lis_solver_get_fgcrodr_recycle_config(
+        s,&k,&keep,&reject,&update);
+    if(err || k!=dk || keep!=dkeep || reject!=dreject || update!=du)
+    {
+        fprintf(stderr,"FGCRO-DR default values mismatch\n");
+        failed=1; goto done;
+    }
+
+    /* Explicit defaults equal a solver with no private state allocated. */
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed("-p none -i fgcrodr",s,&changed);
+    if(err || changed!=LIS_FALSE)
+    {
+        fprintf(stderr,"FGCRO-DR equal default profile reported changed\n");
+        failed=1;
+    }
+
+done:
+    if(defaults) lis_solver_destroy(defaults);
+    if(s) lis_solver_destroy(s);
+    printf("FGCRODR_OPTION_PROFILE %s\n",failed?"FAILED":"PASSED");
+    return failed;
+}
+
+static int check_ilut_ras_profile(void)
+{
+    LIS_SOLVER s=NULL,defaults=NULL;
+    LIS_INT changed,err;
+    int failed=1;
+    if(lis_solver_create(&s) || lis_solver_create(&defaults)) goto done;
+    if(lis_solver_set_option_replace(
+        "-i fgmres -p ilut -ilut_ras_overlap 1 -ilut_ras_domains 3 -ilut_schur 0",s) ||
+       s->ilut_ras_overlap!=1 || s->ilut_ras_domains!=3 || s->ilut_schur!=0)
+        goto done;
+    s->recycle_valid=LIS_TRUE;
+    changed=-1;
+    if(lis_solver_set_option_replace_if_changed(
+        "-ilut_schur 0 -ilut_ras_domains 3 -ilut_ras_overlap 1 -p ilut -i fgmres",s,&changed) ||
+       changed!=LIS_FALSE || s->recycle_valid!=LIS_TRUE)
+        goto done;
+    if(lis_solver_set_option_replace_if_changed(
+        "-i fgmres -p ilut -ilut_ras_overlap 2 -ilut_ras_domains 3 -ilut_schur 0",s,&changed) ||
+       changed!=LIS_TRUE || s->ilut_ras_overlap!=2 || s->recycle_valid!=LIS_FALSE)
+        goto done;
+    s->recycle_valid=LIS_TRUE;
+    if(lis_solver_set_option_replace_if_changed(
+        "-i fgmres -p ilut -ilut_ras_overlap 2 -ilut_ras_domains 4 -ilut_schur 0",s,&changed) ||
+       changed!=LIS_TRUE || s->ilut_ras_domains!=4 || s->recycle_valid!=LIS_FALSE)
+        goto done;
+    s->recycle_valid=LIS_TRUE;
+    if(lis_solver_set_option_replace_if_changed(
+        "-i fgmres -p ilut -ilut_ras_overlap 2 -ilut_ras_domains 4 -ilut_schur 1",s,&changed) ||
+       changed!=LIS_TRUE || s->ilut_schur!=1 || s->recycle_valid!=LIS_FALSE)
+        goto done;
+    s->recycle_valid=LIS_TRUE;
+    changed=-1;
+    err=lis_solver_set_option_replace_if_changed(
+        "-i fgmres -p ilut -ilut_ras_overlap 3",s,&changed);
+    if(err==LIS_SUCCESS || changed!=LIS_FALSE || s->recycle_valid!=LIS_TRUE ||
+       s->ilut_ras_overlap!=2 || s->ilut_ras_domains!=4 || s->ilut_schur!=1)
+        goto done;
+    if(lis_solver_set_option_replace_if_changed("-i fgmres -p ilut",s,&changed) ||
+       changed!=LIS_TRUE || s->ilut_ras_overlap!=defaults->ilut_ras_overlap ||
+       s->ilut_ras_domains!=defaults->ilut_ras_domains ||
+       s->ilut_schur!=defaults->ilut_schur || s->recycle_valid!=LIS_FALSE)
+        goto done;
+    failed=0;
+done:
+    if(defaults) lis_solver_destroy(defaults);
+    if(s) lis_solver_destroy(s);
+    printf("ILUT_RAS_OPTION_PROFILE %s\n",failed?"FAILED":"PASSED");
+    return failed;
+}
+
+/* The last value ends at the final byte of the parser's 1024-byte
+ * buffer. Exercise both ordinary EOF and the exact supported boundary. */
+static int check_option_text_eof(void)
+{
+    LIS_SOLVER solver=NULL;
+    LIS_INT maxiter,err;
+    char text[1024];
+    const char suffix[]="-maxiter 37";
+    const char normal[]="-maxiter 19";
+    char short_text[sizeof(normal)];
+    int failed=1;
+
+    if(lis_solver_create(&solver))return 1;
+    memcpy(short_text,normal,sizeof(normal));
+    err=lis_solver_set_option(short_text,solver);
+    if(err || lis_solver_get_maxiter(solver,&maxiter) || maxiter!=19)
+        goto done;
+    memset(text,' ',sizeof(text));
+    memcpy(text+sizeof(text)-sizeof(suffix),suffix,sizeof(suffix));
+    err=lis_solver_set_option(text,solver);
+    if(err || lis_solver_get_maxiter(solver,&maxiter) || maxiter!=37)
+        goto done;
+    failed=0;
+done:
+    lis_solver_destroy(solver);
+    printf("OPTION_TEXT_EOF %s\n",failed?"FAILED":"PASSED");
+    return failed;
+}
+
+/* The selector is opt-in and does not infer a physical contact model. */
+static int check_fea_profile_selection(void)
+{
+    LIS_FEA_PROFILE_INPUT in={0};
+    LIS_FEA_PROFILE_DECISION out;
+    LIS_SOLVER solver=NULL;
+    LIS_VECTOR q[2]={NULL,NULL};
+    int failed=1;
+
+#define FEA_CHECK(expr) do { if(!(expr)) { \
+    fprintf(stderr,"FEA profile selection failure at line %d: %s\n", \
+            __LINE__,#expr); goto done; } } while(0)
+    in.struct_size=sizeof(in);
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS);
+    FEA_CHECK(out.profile==LIS_FEA_PROFILE_KEEP && out.options==NULL &&
+              strcmp(out.reason,LIS_FEA_REASON_OFF)==0);
+    in.requested=LIS_FEA_PROFILE_AUTO_V2;
+    in.explicit_options=1;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS &&
+              out.options==NULL && strcmp(out.reason,LIS_FEA_REASON_EXPLICIT_OPTIONS)==0);
+    in.explicit_options=0;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS &&
+              out.options==NULL && strcmp(out.reason,LIS_FEA_REASON_ANALYSIS)==0);
+    in.analysis=LIS_FEA_ANALYSIS_NONLINEAR_STRUCTURE;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS &&
+              out.options==NULL && strcmp(out.reason,LIS_FEA_REASON_CONTACT_CLASS)==0);
+    in.contact=LIS_FEA_CONTACT_OTHER;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS &&
+              out.options==NULL && strcmp(out.reason,LIS_FEA_REASON_CONTACT_CLASS)==0);
+    in.contact=LIS_FEA_CONTACT_NONE;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS &&
+              out.options==NULL && strcmp(out.reason,LIS_FEA_REASON_OPERATOR_CLASS)==0);
+    in.symmetric_psd=1;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS &&
+              out.options==NULL && strcmp(out.reason,LIS_FEA_REASON_BACKEND_OR_LAYOUT)==0);
+    in.cpu_serial_fp64_csr=1;
+    in.n=128;
+    in.basis_count=2;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS);
+#if defined(USE_MPI) || defined(_COMPLEX) || defined(USE_COMPLEX) || \
+    defined(_LONG__DOUBLE) || defined(_LONG__LONG)
+    FEA_CHECK(out.options==NULL && strcmp(out.reason,LIS_FEA_REASON_BUILD)==0);
+#else
+    if(sizeof(LIS_INT)!=4 || sizeof(LIS_SCALAR)!=8)
+    {
+        FEA_CHECK(out.options==NULL && strcmp(out.reason,LIS_FEA_REASON_BUILD)==0);
+    }
+    else
+    {
+        LIS_INT method,precon,changed,issues,equal,policy,j,k,labels[128];
+        LIS_INT recycle_k,update;
+        LIS_REAL keep,reject;
+        FEA_CHECK(out.profile==LIS_FEA_PROFILE_MFAMG && out.options!=NULL);
+        FEA_CHECK(lis_solver_create(&solver)==LIS_SUCCESS);
+        FEA_CHECK(lis_solver_set_option_replace(out.options,solver)==LIS_SUCCESS);
+        FEA_CHECK(lis_solver_get_solver(solver,&method)==LIS_SUCCESS &&
+                  method==LIS_SOLVER_FGCRODR);
+        FEA_CHECK(lis_solver_get_precon(solver,&precon)==LIS_SUCCESS &&
+                  precon==LIS_PRECON_TYPE_MFAMG);
+        FEA_CHECK(solver->options[LIS_OPTIONS_RESTART]==48 &&
+                  solver->mfamg_fine_agg_factor==4 &&
+                  solver->mfamg_block_size==1 &&
+                  solver->mfamg_vcycle_smooth_steps==1 &&
+                  solver->mfamg_contact_aware==0);
+        FEA_CHECK(lis_solver_set_option_replace_if_changed(
+                  out.options,solver,&changed)==LIS_SUCCESS &&
+                  changed==LIS_FALSE);
+        FEA_CHECK(lis_solver_get_fgcrodr_recycle_config(
+                  solver,&recycle_k,&keep,&reject,&update)==LIS_SUCCESS &&
+                  recycle_k==8);
+        /* Configuration markers with two disjoint supports. These are not
+         * a numerical solve or a certificate for any physical tangent. */
+        for(k=0;k<2;k++)
+        {
+            FEA_CHECK(lis_vector_create(LIS_COMM_WORLD,&q[k])==LIS_SUCCESS);
+            FEA_CHECK(lis_vector_set_size(q[k],0,128)==LIS_SUCCESS);
+            for(j=0;j<128;j++)
+                q[k]->value[j]=(LIS_SCALAR)(j/64==k ? 1.0 : 0.0);
+        }
+        FEA_CHECK(lis_solver_set_nullspace(solver,1,&q[1])==LIS_SUCCESS);
+        FEA_CHECK(lis_solver_set_left_nullspace(solver,1,&q[1])==LIS_SUCCESS);
+        FEA_CHECK(lis_solver_set_near_nullspace(solver,1,q)==LIS_SUCCESS);
+        FEA_CHECK(lis_solver_set_amg_coarse_basis(solver,2,q)==LIS_SUCCESS);
+        FEA_CHECK(lis_solver_set_rhs_compatibility_policy(
+                  solver,LIS_RHS_POLICY_PROJECT)==LIS_SUCCESS);
+        in.contact=LIS_FEA_CONTACT_FRICTIONLESS;
+        /* Potential contact without active springs still needs partitions. */
+        FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS &&
+                  out.options==NULL && strcmp(out.reason,LIS_FEA_REASON_CONTACT_PARTITION)==0);
+        in.partition_count=in.n-1;
+        FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS &&
+                  out.options==NULL && strcmp(out.reason,LIS_FEA_REASON_CONTACT_PARTITION)==0);
+        in.partition_count=in.n;
+        for(j=0;j<128;j++) labels[j]=j/64;
+        FEA_CHECK(lis_solver_set_mfamg_contact_partition(
+                  solver,in.partition_count,labels)==LIS_SUCCESS);
+        FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS &&
+                  out.profile==LIS_FEA_PROFILE_CA_MFAMG && out.options!=NULL);
+        FEA_CHECK(lis_solver_set_option_replace_if_changed(
+                  out.options,solver,&changed)==LIS_SUCCESS &&
+                  changed==LIS_TRUE &&
+                  solver->mfamg_fine_agg_factor==3 &&
+                  solver->mfamg_contact_aware==1);
+        FEA_CHECK(solver->nullspace_dim==1 &&
+                  solver->left_nullspace_dim==1 &&
+                  solver->near_nullspace_dim==1 &&
+                  solver->amg_coarse_basis_dim==2);
+        FEA_CHECK(lis_solver_compare_mfamg_contact_partition(
+                  solver,in.n,labels,&equal)==LIS_SUCCESS && equal==LIS_TRUE);
+        FEA_CHECK(lis_solver_get_rhs_compatibility_policy(solver,&policy)==
+                  LIS_SUCCESS && policy==LIS_RHS_POLICY_PROJECT);
+        FEA_CHECK(lis_solver_check_nullspace_configuration(solver,&issues)==
+                  LIS_SUCCESS && issues==0);
+        in.contact=LIS_FEA_CONTACT_NONE;
+        in.partition_count=0;
+        in.basis_count=0;
+        FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS &&
+                  out.options==NULL && strcmp(out.reason,LIS_FEA_REASON_AMG_BASIS)==0);
+        in.n=47;
+        FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS &&
+                  out.options==NULL && strcmp(out.reason,LIS_FEA_REASON_DIMENSION)==0);
+    }
+#endif
+    /* Error output is unchanged, and KEEP never supplies solver options. */
+    out.profile=-77;
+    out.reason="sentinel";
+    out.options="sentinel";
+    in.requested=-1;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_ERR_ILL_ARG &&
+              out.profile==-77 && strcmp(out.reason,"sentinel")==0 &&
+              strcmp(out.options,"sentinel")==0);
+    FEA_CHECK(lis_fea_select_profile(NULL,&out)==LIS_ERR_ILL_ARG &&
+              out.profile==-77);
+    FEA_CHECK(lis_fea_select_profile(&in,NULL)==LIS_ERR_ILL_ARG);
+    in.requested=LIS_FEA_PROFILE_AUTO_V2;
+    in.n=-1;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_ERR_ILL_ARG &&
+              out.profile==-77);
+    in.n=128;
+    in.partition_count=129;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_ERR_ILL_ARG &&
+              out.profile==-77);
+    /* All fields are validated even when the policy is OFF. */
+    memset(&in,0,sizeof(in));
+    in.struct_size=sizeof(in);
+#define FEA_INVALID(field,value) do { \
+    in.field=(value); \
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_ERR_ILL_ARG && \
+              out.profile==-77 && strcmp(out.reason,"sentinel")==0 && \
+              strcmp(out.options,"sentinel")==0); \
+    in.field=0; } while(0)
+    FEA_INVALID(analysis,-1);
+    FEA_INVALID(analysis,LIS_FEA_ANALYSIS_OTHER+1);
+    FEA_INVALID(contact,-1);
+    FEA_INVALID(contact,LIS_FEA_CONTACT_OTHER+1);
+    FEA_INVALID(explicit_options,2);
+    FEA_INVALID(symmetric_psd,2);
+    FEA_INVALID(cpu_serial_fp64_csr,2);
+    FEA_INVALID(basis_count,-1);
+    FEA_INVALID(partition_count,-1);
+    FEA_INVALID(basis_count,1);
+#undef FEA_INVALID
+    in.struct_size=0;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_ERR_ILL_ARG &&
+              out.profile==-77 && strcmp(out.reason,"sentinel")==0 &&
+              strcmp(out.options,"sentinel")==0);
+    in.struct_size=sizeof(in)-1;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_ERR_ILL_ARG &&
+              out.profile==-77 && strcmp(out.reason,"sentinel")==0 &&
+              strcmp(out.options,"sentinel")==0);
+    in.struct_size=sizeof(in)+1;
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_ERR_ILL_ARG &&
+              out.profile==-77 && strcmp(out.reason,"sentinel")==0 &&
+              strcmp(out.options,"sentinel")==0);
+    in.struct_size=sizeof(in);
+    FEA_CHECK(lis_fea_select_profile(&in,&out)==LIS_SUCCESS &&
+              out.profile==LIS_FEA_PROFILE_KEEP && out.options==NULL &&
+              strcmp(out.reason,LIS_FEA_REASON_OFF)==0);
+    failed=0;
+done:
+    if(solver) lis_solver_destroy(solver);
+    if(q[0]) lis_vector_destroy(q[0]);
+    if(q[1]) lis_vector_destroy(q[1]);
+#undef FEA_CHECK
+    return failed;
+}
+
 int main(int argc, char **argv)
 {
     if(argc>1 && strcmp(argv[1],"--typed-only")==0)
@@ -180,6 +736,8 @@ int main(int argc, char **argv)
 
     err = lis_initialize(&argc,&argv);
     if(err) return 1;
+
+    if(check_option_text_eof()) { lis_finalize(); return 1; }
 
     err = lis_solver_create(&solver);
     if(err) { lis_finalize(); return 1; }
@@ -491,6 +1049,53 @@ int main(int argc, char **argv)
         }
     }
 
+    /*
+     * MFAMG block size is a parsed scalar, not an options[] element.
+     * A scalar-only profile change must be detected and installed.
+     */
+    if(!failed)
+    {
+        changed = -1;
+        err = lis_solver_set_option_replace_if_changed(
+            "-i cg -p none -maxiter 123 -mfamg_block_size 3",
+            solver,
+            &changed);
+
+        if(err || changed!=LIS_TRUE || solver->mfamg_block_size!=3)
+        {
+            fprintf(stderr,"MFAMG scalar-only profile change was lost\n");
+            failed = 1;
+        }
+    }
+
+    /* Equivalent options in a different order must not cause a reset. */
+    if(!failed)
+    {
+        changed = -1;
+        err = lis_solver_set_option_replace_if_changed(
+            "-mfamg_block_size 3 -maxiter 123 -p none -i cg",
+            solver,
+            &changed);
+
+        if(err || changed!=LIS_FALSE || solver->mfamg_block_size!=3)
+        {
+            fprintf(stderr,"equivalent MFAMG block profile caused a change\n");
+            failed = 1;
+        }
+    }
+
+    /* Omission in a full replacement restores the default block size. */
+    if(!failed)
+    {
+        err = lis_solver_set_option_replace(
+            "-i cg -p none -maxiter 123",solver);
+        if(err || solver->mfamg_block_size!=1)
+        {
+            fprintf(stderr,"MFAMG block-size default was not restored\n");
+            failed = 1;
+        }
+    }
+
     /* Invalid input must report no completed change. */
     if(!failed)
     {
@@ -508,6 +1113,13 @@ int main(int argc, char **argv)
             failed = 1;
         }
     }
+
+    /* Isolated GCRO-DR profile regression, independent of the solve above. */
+    failed |= check_gcrodr_profile_settings();
+
+    failed |= check_fgcrodr_profile_settings();
+    failed |= check_ilut_ras_profile();
+    failed |= check_fea_profile_selection();
 
     if(x) lis_vector_destroy(x);
     if(b) lis_vector_destroy(b);

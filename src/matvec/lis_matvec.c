@@ -47,6 +47,13 @@
 #endif
 #include "lislib.h"
 
+#if defined(LIS_ENABLE_OPENCL) && !defined(USE_MPI) && \
+    !defined(_COMPLEX) && !defined(USE_COMPLEX) && \
+    !defined(_LONG__DOUBLE) && !defined(_LONG__LONG)
+extern int lis_opencl_try_block_csr(LIS_MATRIX,LIS_INT,LIS_VECTOR [],LIS_VECTOR []);
+#define LIS_OPENCL_BLOCK_AVAILABLE 1
+#endif
+
 LIS_MATVEC_FUNC LIS_MATVEC  = lis_matvec;
 LIS_MATVEC_FUNC LIS_MATVECH = lis_matvech;
 
@@ -345,11 +352,11 @@ LIS_INT lis_matvec(LIS_MATRIX A, LIS_VECTOR X, LIS_VECTOR Y)
 		case LIS_MATRIX_USER:
 			if( A->user_matvec!=NULL )
 			{
-				err = A->user_matvec(A->user_data,x,y);
+				LIS_CALLBACK_INVOKE(err,A->user_matvec(A->user_data,x,y));
 			}
 			else if( A->user_get_row!=NULL )
 			{
-				err = lis_matvec_user_rows(A,x,y);
+				err = lis_callback_record(lis_matvec_user_rows(A,x,y));
 			}
 			else
 			{
@@ -599,11 +606,11 @@ LIS_INT lis_matvech(LIS_MATRIX A, LIS_VECTOR X, LIS_VECTOR Y)
 		case LIS_MATRIX_USER:
 			if( A->user_matvech!=NULL )
 			{
-				err = A->user_matvech(A->user_data,x,y);
+				LIS_CALLBACK_INVOKE(err,A->user_matvech(A->user_data,x,y));
 			}
 			else if( A->user_get_row!=NULL )
 			{
-				err = lis_matvech_user_rows(A,x,y);
+				err = lis_callback_record(lis_matvech_user_rows(A,x,y));
 			}
 			else
 			{
@@ -734,11 +741,7 @@ LIS_INT lis_matvec_block(
 
         if( use_user_block )
         {
-                err = A->user_matvec_block(
-                        A->user_data,
-                        nvec,
-                        X,
-                        Y);
+                LIS_CALLBACK_INVOKE(err,A->user_matvec_block(A->user_data,nvec,X,Y));
 
                 if( err ) return err;
 
@@ -746,6 +749,13 @@ LIS_INT lis_matvec_block(
                 return LIS_SUCCESS;
         }
 
+#ifdef LIS_OPENCL_BLOCK_AVAILABLE
+        if( lis_opencl_try_block_csr(A,nvec,X,Y) )
+        {
+                LIS_DEBUG_FUNC_OUT;
+                return LIS_SUCCESS;
+        }
+#endif
         /*
          * Compatibility fallback.
          *
@@ -832,11 +842,7 @@ LIS_INT lis_matvech_block(
 
         if( use_user_block )
         {
-                err = A->user_matvech_block(
-                        A->user_data,
-                        nvec,
-                        X,
-                        Y);
+                LIS_CALLBACK_INVOKE(err,A->user_matvech_block(A->user_data,nvec,X,Y));
 
                 if( err ) return err;
 

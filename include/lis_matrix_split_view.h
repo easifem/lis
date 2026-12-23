@@ -98,6 +98,14 @@ LIS_INT lis_matrix_create_split_triangular_topology_i64(
     int64_t origin,
     LIS_MATRIX_SPLIT_TRIANGULAR_TOPOLOGY *topology);
 
+/* Fixed-width signed-32-bit topology import, regardless of LIS_INT width.
+ * Indices are checked before conversion; arrays are not retained.
+ * On failure *topology is NULL. The same strict-lower sorted contract applies.
+ */
+LIS_INT lis_matrix_create_split_triangular_topology_i32(
+    int32_t n,int32_t nnz,const int32_t ptr[],const int32_t index[],
+    int32_t origin,LIS_MATRIX_SPLIT_TRIANGULAR_TOPOLOGY *topology);
+
 /*
  * Create a serial LIS_MATRIX_USER backed by an existing immutable topology.
  * Numerical arrays remain non-owning and may differ between views that share
@@ -154,6 +162,51 @@ LIS_INT lis_matrix_split_triangular_shared_view_set_values_real64(
     const double diag[],
     const double lower_values[],
     const double upper_values[]);
+
+/*
+ * Replace the topology and numerical arrays of an existing real64 shared
+ * view without replacing its LIS_MATRIX. The new topology must have the
+ * same dimension; its pattern and symmetry mode may differ. The view
+ * retains its own reference to the new topology. On failure it retains the
+ * old topology, values and generations. No concurrent access is permitted.
+ * The application must keep the new arrays alive; usual AUTO session
+ * generation rules apply. This is a structural update, not numeric reuse.
+ */
+LIS_INT lis_matrix_split_triangular_shared_view_rebind_real64(
+    LIS_MATRIX_SPLIT_TRIANGULAR_SHARED_VIEW view,
+    LIS_MATRIX_SPLIT_TRIANGULAR_TOPOLOGY topology,
+    const double diag[], const double lower_values[],
+    const double upper_values[]);
+
+/*
+ * Direct owned CSR import from the same immutable split topology.
+ * Real64 input values are copied to native LIS_SCALAR storage. The matrix
+ * owns its CSR arrays independently of the topology and caller arrays.
+ * upper_values==NULL mirrors the strict lower coefficients (not conjugated).
+ * Inputs must be finite, stable and nonoverlapping with target CSR storage.
+ * Single-process non-MPI builds only; no automatic scaling or factor reuse.
+ * On error create leaves *A NULL.
+ */
+LIS_INT lis_matrix_create_split_triangular_csr_real64(
+    LIS_Comm comm, LIS_MATRIX_SPLIT_TRIANGULAR_TOPOLOGY topology,
+    const double diag[], const double lower_values[],
+    const double upper_values[], LIS_MATRIX *A);
+
+/*
+ * Refresh values in an assembled owned, unsplit, unscaled CSR with exactly
+ * this topology. The caller retains the topology for subsequent updates.
+ * No allocation or row callback: validate the entire pattern and all input
+ * values first, then overwrite the existing CSR values and advance only its
+ * value generation. Reject derived split/diagonal caches; retire those or
+ * recreate the matrix before updating. Caller must reset any solver state
+ * that retains incompatible storage, and must not mutate concurrently.
+ * The symmetric/asymmetric choice may change without changing the pattern.
+ * Validation failure leaves the matrix unchanged.
+ */
+LIS_INT lis_matrix_split_triangular_csr_set_values_real64(
+    LIS_MATRIX_SPLIT_TRIANGULAR_TOPOLOGY topology,
+    const double diag[], const double lower_values[],
+    const double upper_values[], LIS_MATRIX A);
 
 void lis_matrix_split_triangular_topology_destroy(
     LIS_MATRIX_SPLIT_TRIANGULAR_TOPOLOGY topology);

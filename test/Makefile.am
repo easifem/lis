@@ -3,7 +3,10 @@ AM_CPPFLAGS = -I$(top_builddir) -I$(top_srcdir)/include
 AM_FFLAGS = -I$(top_builddir) -I$(top_srcdir)/include
 AM_LDFLAGS = $(AMDEFS)
 
-EXTRA_DIST = defs test.sh testmat.mtx testmat2.mtx testmat3.mtx testmat4.mtx testmat0.mtx testvec0.mtx
+EXTRA_DIST = gen_ilutp_fullfill_case.py gen_stokes_saddle.py benchilutp_rhs_100.mtx defs test.sh testmat.mtx testmat2.mtx testmat3.mtx testmat4.mtx testmat0.mtx testvec0.mtx \
+             testmatrixgeneration.c testsplitviewreal64.c testsequence.c \
+             test_opencl_block_pencil.c test_opencl_isai_ls.c test_opencl_native_precon.c \
+             test_opencl_partition.c test_opencl_recycle_precon.c test_opencl_recycle_composite.c test_opencl_adaptive.c
 
 testdir = ${prefix}/share/examples/lis
 
@@ -24,15 +27,16 @@ test_PROGRAMS = testesubspaceretry etest1 etest2 etest3 etest4 etest5 etest5b et
         testparamupdate testbreakretry testchangingsystem testkrylovrobust testnearnullspace \
         testcoarsesetup testcoarseapply testgcrodroptions testgcrodrconfig testgcrodrsequence \
         testmatrixgeneration testexternalstorage testmatrixmaterialize testmatrixmaterializeomp testmatrixpolicysolve testfrozenilut benchfrozenilut testsplitview testsplitviewi64 testsplitviewreal64 testmatrixoperatorlifecycle testmatrixoperatormpi testsequence testwarmstart testrecovery \
-        testthreads testfgcrodr testmfamg testmfamggalerkin testexactnullspace testhalfconfig testhalfconvert \
+        testthreads testfgcrodr testfgcrodrmaxiter testfgcrodrintra testsnapshot testmfamg testmfamggalerkin testexactnullspace testhalfconfig testhalfconvert \
         testfeastfoundation testfeastcontour testfeastshifted testnullspacecandidates testesolverselection \
 	testprojectedeigen testprojectedhermitian testblockgram \
 	testblockorthogonal testblockrank
 
 # Keep optional session tests separate from the long test_PROGRAMS list.
-test_PROGRAMS += testmatrixautosession testvectorreal64 benchautojacobirefresh testabi testgesolvepair
+test_PROGRAMS += testmatrixautosession testvectorreal64 benchautojacobirefresh testabi testgesolvepair testrcoalloc testilutp testilutequil benchilutp benchilutpequil
 
 testabi_SOURCES = testabi.c
+testrcoalloc_SOURCES = testrcoalloc.c
 
 testgcrodroptions_SOURCES = testgcrodroptions.c
 testfeastfoundation_SOURCES = testfeastfoundation.c
@@ -49,6 +53,10 @@ testmatrixautosession_SOURCES = testmatrixautosession.c
 benchautojacobirefresh_SOURCES = benchautojacobirefresh.c
 testvectorreal64_SOURCES = testvectorreal64.c
 testfrozenilut_SOURCES = testfrozenilut.c
+testilutp_SOURCES = testilutp.c
+testilutequil_SOURCES = testilutequil.c
+benchilutpequil_SOURCES = benchilutpequil.c
+benchilutp_SOURCES = benchilutp.c
 benchfrozenilut_SOURCES = benchfrozenilut.c
 testsplitview_SOURCES = testsplitview.c
 testsplitviewi64_SOURCES = testsplitviewi64.c
@@ -124,6 +132,7 @@ testhalfdispatch_SOURCES = testhalfdispatch.c
 testhalfilukmemory_SOURCES = testhalfilukmemory.c
 testhalfiluksimd_SOURCES = testhalfiluksimd.c
 testhalfilut_SOURCES = testhalfilut.c
+testsnapshot_SOURCES = testsnapshot.c
 testmfamg_SOURCES = testmfamg.c
 testmfamggalerkin_SOURCES = testmfamggalerkin.c
 getestuser_SOURCES = getestuser.c
@@ -228,7 +237,7 @@ TESTS_ENVIRONMENT = top_builddir=$(top_builddir) testdir=$(testdir) \
                     enable_saamg=$(enable_saamg) \
                     MPIRUN=$(MPIRUN) MPINP=$(MPINP)
 
-TESTS = test.sh testuserrow$(EXEEXT) testuserprecon$(EXEEXT) testmatvecblock$(EXEEXT) testcapabilities$(EXEEXT) testvectornrm2mpi$(EXEEXT) testoperatorrowprecon$(EXEEXT) testsolvercapabilities$(EXEEXT) \
+TESTS = testsnapshot$(EXEEXT) test.sh testuserrow$(EXEEXT) testuserprecon$(EXEEXT) testmatvecblock$(EXEEXT) testcapabilities$(EXEEXT) testvectornrm2mpi$(EXEEXT) testoperatorrowprecon$(EXEEXT) testsolvercapabilities$(EXEEXT) \
 	testsolveroptionreplace$(EXEEXT) testompelastic$(EXEEXT) \
 	testmatrixgraph$(EXEEXT) testcomponentnullspace$(EXEEXT) testnullspacelift$(EXEEXT) \
         testpreconlifecycle$(EXEEXT) testhybridnested$(EXEEXT) testjacobiuser$(EXEEXT) testpreconpsd$(EXEEXT) \
@@ -241,14 +250,16 @@ TESTS = test.sh testuserrow$(EXEEXT) testuserprecon$(EXEEXT) testmatvecblock$(EX
         testbreakretry$(EXEEXT) testchangingsystem$(EXEEXT) testkrylovrobust$(EXEEXT) \
         testnearnullspace$(EXEEXT) testcoarsesetup$(EXEEXT) testcoarseapply$(EXEEXT) \
         testgcrodroptions$(EXEEXT) testgcrodrconfig$(EXEEXT) testgcrodrsequence$(EXEEXT) \
-        testmatrixgeneration$(EXEEXT) testexternalstorage$(EXEEXT) testmatrixmaterialize$(EXEEXT) testmatrixpolicysolve$(EXEEXT) testfrozenilut$(EXEEXT) testsplitview$(EXEEXT) testsplitviewi64$(EXEEXT) testmatrixoperatorlifecycle$(EXEEXT) testsequence$(EXEEXT) \
+        testmatrixgeneration$(EXEEXT) testexternalstorage$(EXEEXT) testmatrixmaterialize$(EXEEXT) testmatrixpolicysolve$(EXEEXT) testfrozenilut$(EXEEXT) testsplitview$(EXEEXT) testsplitviewi64$(EXEEXT) testsplitviewreal64$(EXEEXT) testmatrixoperatorlifecycle$(EXEEXT) testsequence$(EXEEXT) \
         testmatrixgeneration$(EXEEXT) testexternalstorage$(EXEEXT) testmatrixmaterialize$(EXEEXT) testfrozenilut$(EXEEXT) testsplitview$(EXEEXT) testsplitviewi64$(EXEEXT) testmatrixoperatorlifecycle$(EXEEXT) testsequence$(EXEEXT) \
         testwarmstart$(EXEEXT) testrecovery$(EXEEXT) testthreads$(EXEEXT) \
-        testfgcrodr$(EXEEXT) testmfamg$(EXEEXT) testmfamggalerkin$(EXEEXT) testexactnullspace$(EXEEXT) \
+        testfgcrodr$(EXEEXT) testfgcrodrmaxiter$(EXEEXT) testfgcrodrintra$(EXEEXT) testmfamg$(EXEEXT) testmfamggalerkin$(EXEEXT) testexactnullspace$(EXEEXT) \
         testhalfconfig$(EXEEXT) testhalfconvert$(EXEEXT) testnullspacecandidates$(EXEEXT) testesolverselection$(EXEEXT)
 
+TESTS += testilutp$(EXEEXT) testilutequil$(EXEEXT)
+
 # Explicitly run all new regression binaries under make check.
-TESTS += testmatrixautosession$(EXEEXT) testvectorreal64$(EXEEXT) testgesolvepair$(EXEEXT) testabi$(EXEEXT)
+TESTS += testmatrixautosession$(EXEEXT) testvectorreal64$(EXEEXT) testgesolvepair$(EXEEXT) testabi$(EXEEXT) testrcoalloc$(EXEEXT)
 
 if ENABLE_HALF_REAL_DOUBLE
 TESTS += testhalfstorage$(EXEEXT) testhalfprobe$(EXEEXT) testhalfdispatch$(EXEEXT) \
@@ -266,6 +277,16 @@ installcheck:
 
 testthreads_SOURCES = testthreads.c
 testfgcrodr_SOURCES = testfgcrodr.c
+testfgcrodrmaxiter_SOURCES = testfgcrodrmaxiter.c
+testfgcrodrintra_SOURCES = testfgcrodrintra.c
+test_PROGRAMS += testfgcrodrblocked
+testfgcrodrblocked_SOURCES = testfgcrodrblocked.c
+TESTS += testfgcrodrblocked$(EXEEXT)
+
+# Independent cross-operator FGCRO-DR TRANSPORT regression (from develop).
+test_PROGRAMS += testfgcrodrtransport
+testfgcrodrtransport_SOURCES = testfgcrodrtransport.c
+TESTS += testfgcrodrtransport$(EXEEXT)
 
 testgesolvepair_SOURCES = testgesolvepair.c
 
@@ -309,3 +330,273 @@ TESTS += test_krylov_modes$(EXEEXT) \
          test_krylov_residual_reuse$(EXEEXT) \
          test_krylov_both_ends$(EXEEXT) \
          test_krylov_be_lock_order$(EXEEXT)
+
+# BSR ILUC smoke test: built and executed by the native make check suite.
+test_PROGRAMS += testilucbsrsmoke
+testilucbsrsmoke_SOURCES = testilucbsrsmoke.c
+TESTS += testilucbsrsmoke$(EXEEXT)
+
+
+# Opt-in native OOM regressions; build and run against the actual LIS library.
+if ENABLE_OOM_TESTS
+check_PROGRAMS = testoomalloc testoomilu testoomdiag testoomiluc testoomsnapshot testoomrco testcsrtransposeoom
+TESTS += testoomalloc$(EXEEXT) testoomilu$(EXEEXT) testoomdiag$(EXEEXT) testoomiluc$(EXEEXT) testoomsnapshot$(EXEEXT) testoomrco$(EXEEXT) testcsrtransposeoom$(EXEEXT)
+testoomalloc_SOURCES = testoomalloc.c
+testoomilu_SOURCES = testoomilu.c
+testoomdiag_SOURCES = testoomdiag.c
+testoomiluc_SOURCES = testoomiluc.c
+testoomsnapshot_SOURCES = testoomsnapshot.c
+testoomrco_SOURCES = testoomrco.c
+testcsrtransposeoom_SOURCES = testcsrtransposeoom.c
+check_PROGRAMS += testuserrowoom
+TESTS += testuserrowoom$(EXEEXT)
+testuserrowoom_SOURCES = testuserrowoom.c
+if ENABLE_MPI
+check_PROGRAMS += testoommpiscale
+TESTS += testoommpiscale$(EXEEXT)
+testoommpiscale_SOURCES = testoommpiscale.c
+endif
+endif
+
+# USER-to-CSR row callback bounds are checked in the native test suite.
+test_PROGRAMS += testusercsrbounds
+testusercsrbounds_SOURCES = testusercsrbounds.c
+TESTS += testusercsrbounds$(EXEEXT)
+
+# Native serial/MPI matrix duplication regression. The dedicated MPI CI
+# additionally runs two ranks with nonempty ghost communication tables.
+test_PROGRAMS += testusermpiduplicate
+testusermpiduplicate_SOURCES = testusermpiduplicate.c
+TESTS += testusermpiduplicate$(EXEEXT)
+
+# USER callback failure propagation for this Krylov solver family.
+test_PROGRAMS += testuserbicgerrors
+testuserbicgerrors_SOURCES = testuserbicgerrors.c
+TESTS += testuserbicgerrors$(EXEEXT)
+
+# Native USER callback regression for BiCG/BiCR.
+test_PROGRAMS += testuserbicgadjoint
+testuserbicgadjoint_SOURCES = testuserbicgadjoint.c
+TESTS += testuserbicgadjoint$(EXEEXT)
+
+# Native USER callback regression for BiCGSafe/BiCRSafe.
+test_PROGRAMS += testuserbicgsafe
+testuserbicgsafe_SOURCES = testuserbicgsafe.c
+TESTS += testuserbicgsafe$(EXEEXT)
+
+# Native USER callback regression for MINRES initial and in-loop callbacks.
+test_PROGRAMS += testuserminreserrors
+testuserminreserrors_SOURCES = testuserminreserrors.c
+TESTS += testuserminreserrors$(EXEEXT)
+
+# Generic CG USER callback failures and QUAD preconditioner failures.
+test_PROGRAMS += testusercgerrors
+testusercgerrors_SOURCES = testusercgerrors.c
+TESTS += testusercgerrors$(EXEEXT)
+
+# Standalone projected-residual normalization regression.
+test_PROGRAMS += testfgmresprojected
+testfgmresprojected_SOURCES = testfgmresprojected.c
+testfgmresprojected_LDADD = $(LDADD) -lm
+TESTS += testfgmresprojected$(EXEEXT)
+
+# Per-solver MFAMG V-cycle smoothing pass regression.
+test_PROGRAMS += testmfamgvcycle
+testmfamgvcycle_SOURCES = testmfamgvcycle.c
+testmfamgvcycle_LDADD = $(LDADD) -lm
+TESTS += testmfamgvcycle$(EXEEXT)
+
+# Opt-in first-level multivector MFAMG aggregation regression.
+test_PROGRAMS += testmfamgfineagg
+testmfamgfineagg_SOURCES = testmfamgfineagg.c
+testmfamgfineagg_LDADD = $(LDADD) -lm
+TESTS += testmfamgfineagg$(EXEEXT)
+
+# Opt-in serial MFAMG deep sibling aggregate grouping regression.
+test_PROGRAMS += testmfamgdeepmerge
+testmfamgdeepmerge_SOURCES = testmfamgdeepmerge.c
+TESTS += testmfamgdeepmerge$(EXEEXT)
+
+
+# Serial experimental MFAMG -> ILUTP composition regression.
+test_PROGRAMS += testmfamgilutp
+testmfamgilutp_SOURCES = testmfamgilutp.c
+testmfamgilutp_LDADD = $(LDADD) -lm
+TESTS += testmfamgilutp$(EXEEXT)
+
+# Threaded ILUT and ILUT-RAS block factorization.
+test_PROGRAMS += testilutras
+testilutras_SOURCES = testilutras.c
+testilutras_LDADD = $(LDADD) -lm
+TESTS += testilutras$(EXEEXT)
+
+# Opt-in generic static condensation and contact-aware solver integration.
+test_PROGRAMS += testcondense_core testcomposite_core testcondense_lis testcondense_oom
+testcondense_core_SOURCES = testcondense_core.c
+testcondense_core_LDADD = $(LDADD) -lm
+testcondense_oom_SOURCES = testcondense_oom.c
+testcondense_oom_LDADD = $(LDADD) -lm
+testcomposite_core_SOURCES = testcomposite_core.c
+testcomposite_core_LDADD = $(LDADD) -lm
+testcondense_lis_SOURCES = testcondense_lis.c
+testcondense_lis_LDADD = $(LDADD) -lm
+TESTS += testcondense_core$(EXEEXT) testcomposite_core$(EXEEXT) testcondense_lis$(EXEEXT) testcondense_oom$(EXEEXT)
+TESTS += testca_mfamg_ilutp.sh testca_mfamg_profiles.sh testcondense_differential.sh
+EXTRA_DIST += testca_mfamg_ilutp.sh testca_mfamg_profiles.sh testcondense_differential.sh
+
+test_PROGRAMS += testuserbicgstabl
+testuserbicgstabl_SOURCES = testuserbicgstabl.c
+testuserbicgstabl_LDADD = $(LDADD) -lm
+TESTS += testuserbicgstabl$(EXEEXT)
+
+test_PROGRAMS += testusercrcomplex
+testusercrcomplex_SOURCES = testusercrcomplex.c
+testusercrcomplex_LDADD = $(LDADD) -lm
+TESTS += testusercrcomplex$(EXEEXT)
+
+test_PROGRAMS += testusercrserrors
+testusercrserrors_SOURCES = testusercrserrors.c
+testusercrserrors_LDADD = $(LDADD) -lm
+TESTS += testusercrserrors$(EXEEXT)
+
+test_PROGRAMS += testuserfgcrodrerrors
+testuserfgcrodrerrors_SOURCES = testuserfgcrodrerrors.c
+testuserfgcrodrerrors_LDADD = $(LDADD) -lm
+TESTS += testuserfgcrodrerrors$(EXEEXT)
+
+test_PROGRAMS += testusergcrodrerrors
+testusergcrodrerrors_SOURCES = testusergcrodrerrors.c
+testusergcrodrerrors_LDADD = $(LDADD) -lm
+TESTS += testusergcrodrerrors$(EXEEXT)
+
+test_PROGRAMS += testusergmreserrors
+testusergmreserrors_SOURCES = testusergmreserrors.c
+testusergmreserrors_LDADD = $(LDADD) -lm
+TESTS += testusergmreserrors$(EXEEXT)
+
+test_PROGRAMS += testusergpbic
+testusergpbic_SOURCES = testusergpbic.c
+testusergpbic_LDADD = $(LDADD) -lm
+TESTS += testusergpbic$(EXEEXT)
+
+test_PROGRAMS += testuseridrcallback
+testuseridrcallback_SOURCES = testuseridrcallback.c
+testuseridrcallback_LDADD = $(LDADD) -lm
+TESTS += testuseridrcallback$(EXEEXT)
+
+test_PROGRAMS += testuserorthominerrors
+testuserorthominerrors_SOURCES = testuserorthominerrors.c
+testuserorthominerrors_LDADD = $(LDADD) -lm
+TESTS += testuserorthominerrors$(EXEEXT)
+
+test_PROGRAMS += testusertfqmrcallback
+testusertfqmrcallback_SOURCES = testusertfqmrcallback.c
+testusertfqmrcallback_LDADD = $(LDADD) -lm
+TESTS += testusertfqmrcallback$(EXEEXT)
+
+test_PROGRAMS += testusereigencgcr
+testusereigencgcr_SOURCES = testusereigencgcr.c
+testusereigencgcr_LDADD = $(LDADD) -lm
+TESTS += testusereigencgcr$(EXEEXT)
+
+test_PROGRAMS += testusereigeninverse
+testusereigeninverse_SOURCES = testusereigeninverse.c
+testusereigeninverse_LDADD = $(LDADD) -lm
+TESTS += testusereigeninverse$(EXEEXT)
+
+test_PROGRAMS += testusereigenpower
+testusereigenpower_SOURCES = testusereigenpower.c
+testusereigenpower_LDADD = $(LDADD) -lm
+TESTS += testusereigenpower$(EXEEXT)
+
+test_PROGRAMS += testusereigenprojection
+testusereigenprojection_SOURCES = testusereigenprojection.c
+testusereigenprojection_LDADD = $(LDADD) -lm
+TESTS += testusereigenprojection$(EXEEXT)
+
+test_PROGRAMS += testusereigenrqiguard
+testusereigenrqiguard_SOURCES = testusereigenrqiguard.c
+testusereigenrqiguard_LDADD = $(LDADD) -lm
+TESTS += testusereigenrqiguard$(EXEEXT)
+
+test_PROGRAMS += testusereigenstatus
+testusereigenstatus_SOURCES = testusereigenstatus.c
+testusereigenstatus_LDADD = $(LDADD) -lm
+TESTS += testusereigenstatus$(EXEEXT)
+
+test_PROGRAMS += testusercomplexadjoint
+testusercomplexadjoint_SOURCES = testusercomplexadjoint.c
+testusercomplexadjoint_LDADD = $(LDADD) -lm
+TESTS += testusercomplexadjoint$(EXEEXT)
+
+test_PROGRAMS += testuserserialcontract
+testuserserialcontract_SOURCES = testuserserialcontract.c
+testuserserialcontract_LDADD = $(LDADD) -lm
+TESTS += testuserserialcontract$(EXEEXT)
+
+# BiCGSTAB(l) initial-iterate regression.
+test_PROGRAMS += testbicgstablinit
+testbicgstablinit_SOURCES = testbicgstablinit.c
+testbicgstablinit_LDADD = $(LDADD) -lm
+TESTS += testbicgstablinit$(EXEEXT)
+
+
+# Native focused regressions (pcg-kkt); part of make check, not installed.
+check-local: check-fea-pcg-kkt
+.PHONY: check-fea-pcg-kkt test_block_pcg$(EXEEXT) test_kkt_dense$(EXEEXT)
+EXTRA_DIST += ../examples/fea_quickstart/test_block_pcg.c ../examples/fea_quickstart/test_kkt_dense.c ../examples/fea_quickstart/fea_dof_scale.h
+CLEANFILES += test_block_pcg$(EXEEXT) test_kkt_dense$(EXEEXT) test_block_pcg.$(OBJEXT) test_kkt_dense.$(OBJEXT)
+check-fea-pcg-kkt: test_block_pcg$(EXEEXT) test_kkt_dense$(EXEEXT)
+	@set -e; for t in test_block_pcg$(EXEEXT) test_kkt_dense$(EXEEXT); do \
+	  rc=0; ./$$t || rc=$$?; \
+	  case $$rc in 0) echo "PASS: $$t";; 77) echo "SKIP: $$t";; *) echo "FAIL: $$t ($$rc)"; exit 1;; esac; \
+	done
+test_block_pcg$(EXEEXT):
+	$(COMPILE) -c $(srcdir)/../examples/fea_quickstart/test_block_pcg.c -o test_block_pcg.$(OBJEXT)
+	$(LINK) test_block_pcg.$(OBJEXT) $(LDADD) $(LIBS)
+test_kkt_dense$(EXEEXT):
+	$(COMPILE) -c $(srcdir)/../examples/fea_quickstart/test_kkt_dense.c -o test_kkt_dense.$(OBJEXT)
+	$(LINK) test_kkt_dense.$(OBJEXT) $(LDADD) $(LIBS)
+
+# Native focused regressions (ilutp); part of make check, not installed.
+check-local: check-fea-ilutp
+.PHONY: check-fea-ilutp test_ilutp_tri_levels$(EXEEXT)
+EXTRA_DIST += ../examples/fea_quickstart/test_ilutp_tri_levels.c
+CLEANFILES += test_ilutp_tri_levels$(EXEEXT) test_ilutp_tri_levels.$(OBJEXT)
+check-fea-ilutp: test_ilutp_tri_levels$(EXEEXT)
+	@set -e; for t in test_ilutp_tri_levels$(EXEEXT); do \
+	  rc=0; ./$$t || rc=$$?; \
+	  case $$rc in 0) echo "PASS: $$t";; 77) echo "SKIP: $$t";; *) echo "FAIL: $$t ($$rc)"; exit 1;; esac; \
+	done
+test_ilutp_tri_levels$(EXEEXT):
+	$(COMPILE) -c $(srcdir)/../examples/fea_quickstart/test_ilutp_tri_levels.c -o test_ilutp_tri_levels.$(OBJEXT)
+	$(LINK) test_ilutp_tri_levels.$(OBJEXT) $(LDADD) $(LIBS)
+
+# Opt-in GPU correctness and matrix-residency regression; 77 means SKIP.
+if ENABLE_OPENCL
+  test_PROGRAMS += test_opencl_csr
+  test_opencl_csr_SOURCES = test_opencl_csr.c
+  test_opencl_csr_CPPFLAGS = $(AM_CPPFLAGS) -I$(top_srcdir)/src/matvec/opencl_headers
+  test_opencl_csr_LDADD =
+  TESTS += test_opencl_csr$(EXEEXT)
+  test_PROGRAMS += test_opencl_cg bench_opencl_native
+  bench_opencl_native_SOURCES = bench_opencl_native.c
+  test_opencl_cg_SOURCES = test_opencl_cg.c
+  TESTS += test_opencl_cg$(EXEEXT)
+  test_PROGRAMS += test_opencl_fp32
+  test_opencl_fp32_SOURCES = test_opencl_fp32.c
+  test_opencl_fp32_CPPFLAGS = $(AM_CPPFLAGS) -I$(top_srcdir)/src/matvec/opencl_headers
+  test_opencl_fp32_LDADD =
+  TESTS += test_opencl_fp32$(EXEEXT)
+if ENABLE_MPI
+  test_PROGRAMS += test_opencl_mpi
+  test_opencl_mpi_SOURCES = test_opencl_mpi.c
+  test_PROGRAMS += test_opencl_fp32_mpi
+  test_opencl_fp32_mpi_SOURCES = test_opencl_fp32_mpi.c
+else
+  test_PROGRAMS += test_opencl_fp32_krylov_native test_opencl_fp32_precon_native
+  test_opencl_fp32_krylov_native_SOURCES = test_opencl_fp32_krylov_native.c
+  test_opencl_fp32_precon_native_SOURCES = test_opencl_fp32_precon_native.c
+endif
+endif
+

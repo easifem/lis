@@ -56,8 +56,14 @@
  * lis_vector_set_value
  * lis_vector_set_values
  * lis_vector_set_values2
+ * lis_vector_set_values_strided
+ * lis_vector_set_values_indexed
+ * lis_vector_set_value_strided
+ * lis_vector_set_values_from_vector
  * lis_vector_get_value
  * lis_vector_get_values
+ * lis_vector_get_values_indexed
+ * lis_vector_get_values_strided
  * lis_vector_get_range
  * lis_vector_get_size
  * lis_vector_scatter
@@ -159,7 +165,8 @@ LIS_INT lis_vector_set_size(LIS_VECTOR vec, LIS_INT local_n, LIS_INT global_n)
 	LIS_INT nprocs,my_rank;
 	LIS_INT is,ie;
 	LIS_INT i,err,precision;
-	LIS_INT *ranges;
+	LIS_INT *ranges = NULL;
+	LIS_SCALAR *value = NULL, *work = NULL;
 
 	LIS_DEBUG_FUNC_IN;
 
@@ -186,39 +193,37 @@ LIS_INT lis_vector_set_size(LIS_VECTOR vec, LIS_INT local_n, LIS_INT global_n)
 	{
 		return err;
 	}
-	vec->ranges      = ranges;
-
+	/* Keep temporary allocations local until the whole vector is ready. */
 	precision = vec->precision;
 	if( !precision )
 	{
-		vec->value = (LIS_SCALAR *)lis_malloc( local_n*sizeof(LIS_SCALAR),"lis_vector_set_size::vec->value" );
-		if( NULL==vec->value )
+		value = (LIS_SCALAR *)lis_malloc( local_n*sizeof(LIS_SCALAR),"lis_vector_set_size::vec->value" );
+		if( NULL==value )
 		{
 			LIS_SETERR_MEM(local_n*sizeof(LIS_SCALAR));
-			return LIS_OUT_OF_MEMORY;
+			goto allocation_failed;
 		}
 		#ifdef _OPENMP
 		#pragma omp parallel for private(i)
 		#endif
 		for(i=0;i<local_n;i++)
 		{
-			vec->value[i] = 0.0;
+			value[i] = 0.0;
 		}
 	}
 	else
 	{
-		vec->value = (LIS_SCALAR *)lis_malloc( (2*local_n + local_n%2)*sizeof(LIS_SCALAR),"lis_vector_set_size::vec->value" );
-		if( NULL==vec->value )
+		value = (LIS_SCALAR *)lis_malloc( (2*local_n + local_n%2)*sizeof(LIS_SCALAR),"lis_vector_set_size::vec->value" );
+		if( NULL==value )
 		{
 			LIS_SETERR_MEM((2*local_n+local_n%2)*sizeof(LIS_SCALAR));
-			return LIS_OUT_OF_MEMORY;
+			goto allocation_failed;
 		}
-		vec->value_lo = vec->value + local_n + local_n%2;
-		vec->work = (LIS_SCALAR *)lis_malloc( 32*sizeof(LIS_SCALAR),"lis_vector_set_size::vec->work" );
-		if( NULL==vec->work )
+		work = (LIS_SCALAR *)lis_malloc( 32*sizeof(LIS_SCALAR),"lis_vector_set_size::vec->work" );
+		if( NULL==work )
 		{
 			LIS_SETERR_MEM(32*sizeof(LIS_SCALAR));
-			return LIS_OUT_OF_MEMORY;
+			goto allocation_failed;
 		}
 		#ifdef USE_VEC_COMP
 		#pragma cdir nodep
@@ -229,11 +234,15 @@ LIS_INT lis_vector_set_size(LIS_VECTOR vec, LIS_INT local_n, LIS_INT global_n)
 		#endif
 		for(i=0;i<local_n;i++)
 		{
-			vec->value[i]    = 0.0;
-			vec->value_lo[i] = 0.0;
+			value[i] = 0.0;
+			value[local_n + local_n%2 + i] = 0.0;
 		}
 	}
 	
+	vec->ranges      = ranges;
+	vec->value       = value;
+	vec->value_lo    = precision ? value + local_n + local_n%2 : NULL;
+	vec->work        = work;
 	vec->is_copy     = LIS_TRUE;
 	vec->value_external = LIS_FALSE;
 	vec->status      = LIS_VECTOR_ASSEMBLED;
@@ -247,6 +256,12 @@ LIS_INT lis_vector_set_size(LIS_VECTOR vec, LIS_INT local_n, LIS_INT global_n)
 
 	LIS_DEBUG_FUNC_OUT;
 	return LIS_SUCCESS;
+
+allocation_failed:
+	lis_free(work);
+	lis_free(value);
+	lis_free(ranges);
+	return LIS_OUT_OF_MEMORY;
 }
 
 /*NEH support for extended "solve_kernel" workflow*/
@@ -262,7 +277,8 @@ LIS_INT lis_vector_psd_reset_scale(LIS_VECTOR vec)
 #define __FUNC__ "lis_vector_reuse"
 LIS_INT lis_vector_reuse(LIS_VECTOR *vec)
 {
-	LIS_INT	err,np,precision;
+	LIS_INT err,np,precision;
+	LIS_SCALAR *value,*work;
 
 	LIS_DEBUG_FUNC_IN;
 
@@ -272,36 +288,40 @@ LIS_INT lis_vector_reuse(LIS_VECTOR *vec)
 	np = (*vec)->np;
 	if( (*vec)->status==LIS_VECTOR_NULL )
 	{
-		precision = ((LIS_VECTOR)*vec)->precision;
+		precision = (*vec)->precision;
+		value = NULL;
+		work = NULL;
 		if( !precision )
 		{
-			(*vec)->value = (LIS_SCALAR *)lis_malloc( np*sizeof(LIS_SCALAR),"lis_vector_reuse::vec->value" );
-			if( NULL==(*vec)->value )
+			value = (LIS_SCALAR *)lis_malloc( np*sizeof(LIS_SCALAR),"lis_vector_reuse::vec->value" );
+			if( NULL==value )
 			{
 				LIS_SETERR_MEM(np*sizeof(LIS_SCALAR));
 				return LIS_OUT_OF_MEMORY;
 			}
-			(*vec)->is_copy = LIS_TRUE;
 		}
 		else
 		{
-			(*vec)->value = (LIS_SCALAR *)lis_malloc( (2*np+np%2)*sizeof(LIS_SCALAR),"lis_vector_reuse::vec->value" );
-			if( NULL==(*vec)->value )
+			value = (LIS_SCALAR *)lis_malloc( (2*np+np%2)*sizeof(LIS_SCALAR),"lis_vector_reuse::vec->value" );
+			if( NULL==value )
 			{
 				LIS_SETERR_MEM((2*np+np%2)*sizeof(LIS_SCALAR));
 				return LIS_OUT_OF_MEMORY;
 			}
-			(*vec)->is_copy = LIS_TRUE;
-			(*vec)->value_lo = (*vec)->value + np + np%2;
-			(*vec)->work = (LIS_SCALAR *)lis_malloc( 32*sizeof(LIS_SCALAR),"lis_vector_reuse::vec->work" );
-			if( NULL==(*vec)->work )
+			work = (LIS_SCALAR *)lis_malloc( 32*sizeof(LIS_SCALAR),"lis_vector_reuse::vec->work" );
+			if( NULL==work )
 			{
 				LIS_SETERR_MEM(32*sizeof(LIS_SCALAR));
-				lis_vector_destroy(*vec);
-				*vec = NULL;
+				lis_free(value);
 				return LIS_OUT_OF_MEMORY;
 			}
 		}
+
+		/* Commit only after all allocations succeed: failed reuse is retryable. */
+		(*vec)->value = value;
+		(*vec)->value_lo = precision ? value + np + np%2 : NULL;
+		(*vec)->work = work;
+		(*vec)->is_copy = LIS_TRUE;
 	}
 
 	(*vec)->status = LIS_VECTOR_ASSEMBLED;
@@ -1540,6 +1560,226 @@ LIS_INT lis_vector_get_range(LIS_VECTOR v, LIS_INT *is, LIS_INT *ie)
 	return LIS_SUCCESS;
 }
 
+/* Check the rows start+i*stride, i=0,...,count-1, and return the local position of the first one. */
+#undef __FUNC__
+#define __FUNC__ "lis_vector_check_stride"
+static LIS_INT lis_vector_check_stride(LIS_VECTOR v, LIS_INT start, LIS_INT stride, LIS_INT count, LIS_INT *first)
+{
+	LIS_INT steps,offset;
+
+	*first = 0;
+	offset = v->origin ? 1 : 0;
+	if( count<0 )
+	{
+		LIS_SETERR1(LIS_ERR_ILL_ARG, "count(=%D) is less than 0\n",count);
+		return LIS_ERR_ILL_ARG;
+	}
+	if( count==0 ) return LIS_SUCCESS;
+	if( start<v->is+offset || start>=v->ie+offset )
+	{
+		LIS_SETERR3(LIS_ERR_ILL_ARG, "start(=%D) is less than %D or not less than %D\n",start,v->is+offset,v->ie+offset);
+		return LIS_ERR_ILL_ARG;
+	}
+	*first = start - offset - v->is;
+	/* Number of strides that stay in range; dividing avoids overflow. */
+	steps = count - 1;
+	if( stride>0 )      steps = (v->n-1-*first)/stride;
+	else if( stride<0 ) steps = -(*first/stride);
+	if( count-1>steps )
+	{
+		LIS_SETERR3(LIS_ERR_ILL_ARG, "start(=%D), stride(=%D) and count(=%D) exceed the range of vector v\n",start,stride,count);
+		return LIS_ERR_ILL_ARG;
+	}
+	return LIS_SUCCESS;
+}
+
+/* Check the flag, and allocate zeroed storage if the vector has none. */
+#undef __FUNC__
+#define __FUNC__ "lis_vector_prepare_set"
+static LIS_INT lis_vector_prepare_set(LIS_INT flag, LIS_VECTOR v)
+{
+	if( flag!=LIS_INS_VALUE && flag!=LIS_ADD_VALUE )
+	{
+		LIS_SETERR1(LIS_ERR_ILL_ARG, "flag(=%D) must be LIS_INS_VALUE or LIS_ADD_VALUE\n",flag);
+		return LIS_ERR_ILL_ARG;
+	}
+	if( v->status==LIS_VECTOR_NULL )
+	{
+		v->value = (LIS_SCALAR *)lis_malloc( v->np*sizeof(LIS_SCALAR),"lis_vector_prepare_set::v->value" );
+		if( NULL==v->value )
+		{
+			LIS_SETERR_MEM(v->np*sizeof(LIS_SCALAR));
+			return LIS_OUT_OF_MEMORY;
+		}
+		memset(v->value,0,v->np*sizeof(LIS_SCALAR));
+		v->is_copy = LIS_TRUE;
+		v->status  = LIS_VECTOR_ASSEMBLING;
+	}
+	return LIS_SUCCESS;
+}
+
+#undef __FUNC__
+#define __FUNC__ "lis_vector_set_values_strided"
+LIS_INT lis_vector_set_values_strided(LIS_INT flag, LIS_INT start, LIS_INT stride, LIS_INT count, LIS_SCALAR value[], LIS_VECTOR v, LIS_SCALAR scale, LIS_INT value_start, LIS_INT value_stride)
+{
+	LIS_INT err,i,first,offset;
+
+	LIS_DEBUG_FUNC_IN;
+
+	err = lis_vector_check(v,LIS_VECTOR_CHECK_NULL);
+	if( err ) return err;
+	err = lis_vector_check_stride(v,start,stride,count,&first);
+	if( err ) return err;
+	err = lis_vector_prepare_set(flag,v);
+	if( err ) return err;
+
+	offset = v->origin ? 1 : 0;
+	if( flag==LIS_INS_VALUE )
+	{
+		for(i=0;i<count;i++)
+		{
+			v->value[first + i*stride] = scale * value[value_start-offset + i*value_stride];
+		}
+	}
+	else
+	{
+		for(i=0;i<count;i++)
+		{
+			v->value[first + i*stride] += scale * value[value_start-offset + i*value_stride];
+		}
+	}
+
+	LIS_DEBUG_FUNC_OUT;
+	return LIS_SUCCESS;
+}
+
+#undef __FUNC__
+#define __FUNC__ "lis_vector_set_values_indexed"
+LIS_INT lis_vector_set_values_indexed(LIS_INT flag, LIS_INT count, LIS_INT index[], LIS_SCALAR value[], LIS_VECTOR v, LIS_SCALAR scale)
+{
+	LIS_INT err,i,is,ie,offset;
+
+	LIS_DEBUG_FUNC_IN;
+
+	err = lis_vector_check(v,LIS_VECTOR_CHECK_NULL);
+	if( err ) return err;
+
+	is     = v->is;
+	ie     = v->ie;
+	offset = v->origin ? 1 : 0;
+	if( count<0 )
+	{
+		LIS_SETERR1(LIS_ERR_ILL_ARG, "count(=%D) is less than 0\n",count);
+		return LIS_ERR_ILL_ARG;
+	}
+	/* Check every index first: v is unchanged on error. */
+	for(i=0;i<count;i++)
+	{
+		if( index[i]<is+offset || index[i]>=ie+offset )
+		{
+			LIS_SETERR4(LIS_ERR_ILL_ARG, "index[%D](=%D) is less than %D or not less than %D\n",i+offset,index[i],is+offset,ie+offset);
+			return LIS_ERR_ILL_ARG;
+		}
+	}
+	err = lis_vector_prepare_set(flag,v);
+	if( err ) return err;
+
+	if( flag==LIS_INS_VALUE )
+	{
+		for(i=0;i<count;i++)
+		{
+			v->value[index[i]-offset-is] = scale * value[i];
+		}
+	}
+	else
+	{
+		for(i=0;i<count;i++)
+		{
+			v->value[index[i]-offset-is] += scale * value[i];
+		}
+	}
+
+	LIS_DEBUG_FUNC_OUT;
+	return LIS_SUCCESS;
+}
+
+#undef __FUNC__
+#define __FUNC__ "lis_vector_set_value_strided"
+LIS_INT lis_vector_set_value_strided(LIS_INT flag, LIS_INT start, LIS_INT stride, LIS_INT count, LIS_SCALAR alpha, LIS_VECTOR v)
+{
+	LIS_INT err,i,first;
+
+	LIS_DEBUG_FUNC_IN;
+
+	err = lis_vector_check(v,LIS_VECTOR_CHECK_NULL);
+	if( err ) return err;
+	err = lis_vector_check_stride(v,start,stride,count,&first);
+	if( err ) return err;
+	err = lis_vector_prepare_set(flag,v);
+	if( err ) return err;
+
+	if( flag==LIS_INS_VALUE )
+	{
+		for(i=0;i<count;i++)
+		{
+			v->value[first + i*stride] = alpha;
+		}
+	}
+	else
+	{
+		for(i=0;i<count;i++)
+		{
+			v->value[first + i*stride] += alpha;
+		}
+	}
+
+	LIS_DEBUG_FUNC_OUT;
+	return LIS_SUCCESS;
+}
+
+#undef __FUNC__
+#define __FUNC__ "lis_vector_set_values_from_vector"
+LIS_INT lis_vector_set_values_from_vector(LIS_INT flag, LIS_INT start, LIS_INT stride, LIS_INT count, LIS_VECTOR src, LIS_VECTOR v, LIS_SCALAR scale, LIS_INT src_start, LIS_INT src_stride)
+{
+	LIS_INT err,i,first,src_first;
+
+	LIS_DEBUG_FUNC_IN;
+
+	err = lis_vector_check(v,LIS_VECTOR_CHECK_NULL);
+	if( err ) return err;
+	err = lis_vector_check(src,LIS_VECTOR_CHECK_NULL);
+	if( err ) return err;
+	err = lis_vector_check_stride(v,start,stride,count,&first);
+	if( err ) return err;
+	err = lis_vector_check_stride(src,src_start,src_stride,count,&src_first);
+	if( err ) return err;
+	if( count>0 && src->value==NULL )
+	{
+		LIS_SETERR(LIS_ERR_ILL_ARG, "vector src has no values\n");
+		return LIS_ERR_ILL_ARG;
+	}
+	err = lis_vector_prepare_set(flag,v);
+	if( err ) return err;
+
+	if( flag==LIS_INS_VALUE )
+	{
+		for(i=0;i<count;i++)
+		{
+			v->value[first + i*stride] = scale * src->value[src_first + i*src_stride];
+		}
+	}
+	else
+	{
+		for(i=0;i<count;i++)
+		{
+			v->value[first + i*stride] += scale * src->value[src_first + i*src_stride];
+		}
+	}
+
+	LIS_DEBUG_FUNC_OUT;
+	return LIS_SUCCESS;
+}
+
 #undef __FUNC__
 #define __FUNC__ "lis_vector_get_value"
 LIS_INT lis_vector_get_value(LIS_VECTOR v, LIS_INT i, LIS_SCALAR *value)
@@ -1605,6 +1845,76 @@ LIS_INT lis_vector_get_values(LIS_VECTOR v, LIS_INT start, LIS_INT count, LIS_SC
 	for(i=0;i<count;i++)
 	{
 		value[i] = v->value[start-is + i];
+	}
+
+	LIS_DEBUG_FUNC_OUT;
+	return LIS_SUCCESS;
+}
+
+#undef __FUNC__
+#define __FUNC__ "lis_vector_get_values_indexed"
+LIS_INT lis_vector_get_values_indexed(LIS_VECTOR v, LIS_INT count, LIS_INT index[], LIS_SCALAR value[])
+{
+	LIS_INT err,i,is,ie,offset;
+
+	LIS_DEBUG_FUNC_IN;
+
+	err = lis_vector_check(v,LIS_VECTOR_CHECK_NULL);
+	if( err ) return err;
+
+	is     = v->is;
+	ie     = v->ie;
+	offset = v->origin ? 1 : 0;
+	if( count<0 )
+	{
+		LIS_SETERR1(LIS_ERR_ILL_ARG, "count(=%D) is less than 0\n",count);
+		return LIS_ERR_ILL_ARG;
+	}
+	if( count>0 && v->value==NULL )
+	{
+		LIS_SETERR(LIS_ERR_ILL_ARG, "vector v has no values\n");
+		return LIS_ERR_ILL_ARG;
+	}
+	/* Check every index first: value[] is unchanged on error. */
+	for(i=0;i<count;i++)
+	{
+		if( index[i]<is+offset || index[i]>=ie+offset )
+		{
+			LIS_SETERR4(LIS_ERR_ILL_ARG, "index[%D](=%D) is less than %D or not less than %D\n",i+offset,index[i],is+offset,ie+offset);
+			return LIS_ERR_ILL_ARG;
+		}
+	}
+	for(i=0;i<count;i++)
+	{
+		value[i] = v->value[index[i]-offset-is];
+	}
+
+	LIS_DEBUG_FUNC_OUT;
+	return LIS_SUCCESS;
+}
+
+#undef __FUNC__
+#define __FUNC__ "lis_vector_get_values_strided"
+LIS_INT lis_vector_get_values_strided(LIS_VECTOR v, LIS_INT start, LIS_INT stride, LIS_INT count, LIS_SCALAR value[], LIS_INT value_start, LIS_INT value_stride)
+{
+	LIS_INT err,i,first,offset;
+
+	LIS_DEBUG_FUNC_IN;
+
+	err = lis_vector_check(v,LIS_VECTOR_CHECK_NULL);
+	if( err ) return err;
+	err = lis_vector_check_stride(v,start,stride,count,&first);
+	if( err ) return err;
+	if( count>0 && v->value==NULL )
+	{
+		LIS_SETERR(LIS_ERR_ILL_ARG, "vector v has no values\n");
+		return LIS_ERR_ILL_ARG;
+	}
+
+	offset = v->origin ? 1 : 0;
+	for(i=0;i<count;i++)
+	{
+		value[value_start-offset + i*value_stride] = v->value[first + i*stride];
 	}
 
 	LIS_DEBUG_FUNC_OUT;

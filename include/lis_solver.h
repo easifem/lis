@@ -38,9 +38,15 @@ extern "C"
 {
 #endif
 	extern LIS_INT lis_solver_init(LIS_SOLVER solver);
+	/* Internal borrowed effective interpolation basis (explicit or legacy). */
+	extern LIS_INT lis_solver_amg_basis_dim(LIS_SOLVER solver);
+	extern LIS_VECTOR *lis_solver_amg_basis_vectors(LIS_SOLVER solver);
 	extern LIS_INT lis_solver_work_destroy(LIS_SOLVER solver);
 	extern LIS_INT lis_solver_sequence_prepare_precon(LIS_MATRIX A, LIS_SOLVER solver, LIS_PRECON *precon);
 	extern LIS_INT lis_solver_sequence_precon_destroy(LIS_SOLVER solver);
+	/* Internal managed A/P transfer; old and next remain caller owned.
+	 * Decision codes are defined in lis_matrix_materialize.h. */
+	extern LIS_INT lis_solver_sequence_refresh_mfamg_snapshot(LIS_SOLVER solver,LIS_MATRIX old,LIS_MATRIX next,LIS_INT *decision);
 	extern LIS_INT lis_solver_compute_true_residual(LIS_MATRIX A, LIS_VECTOR b, LIS_VECTOR x, LIS_REAL *residual_norm, LIS_REAL *rhs_norm);
 	extern LIS_INT lis_solver_work_vector_compatible(LIS_VECTOR v, LIS_MATRIX A, LIS_INT precision);
 	extern LIS_INT lis_solver_work_compatible(LIS_SOLVER solver);
@@ -254,6 +260,13 @@ extern "C"
 /* FGMRES(m)       */
 /*******************/
 
+	/* Experimental internal projected-residual stop, synchronous and scoped
+	 * to one native solve. Nonzero requests a numerical stop after the
+	 * current Krylov approximation is applied, not convergence. */
+	typedef LIS_INT (*LIS_FGMRES_STOP)(LIS_INT,LIS_REAL,void *);
+	extern LIS_INT lis_fgmres_with_stop(LIS_SOLVER solver,LIS_FGMRES_STOP stop,void *data);
+	extern LIS_INT lis_solve_kernel_fgmres_stop(LIS_MATRIX A,LIS_VECTOR b,LIS_VECTOR x,
+	    LIS_SOLVER solver,LIS_PRECON precon,LIS_FGMRES_STOP stop,void *data);
 	extern LIS_INT lis_fgmres(LIS_SOLVER solver);
 	extern LIS_INT lis_fgmres_quad(LIS_SOLVER solver);
 /*	extern LIS_INT lis_fgmres_switch(LIS_SOLVER solver);*/
@@ -277,9 +290,28 @@ extern "C"
         extern LIS_INT lis_fgcrodr_malloc_work(LIS_SOLVER solver);
         extern LIS_INT lis_fgcrodr_clear_recycle(LIS_SOLVER solver);
         extern LIS_INT lis_fgcrodr_state_destroy(LIS_SOLVER solver);
+        /* Internal config-only profile hooks; never copy recycle vectors. */
+        extern LIS_INT lis_fgcrodr_profile_equal(LIS_SOLVER active,LIS_SOLVER fresh);
+        extern LIS_INT lis_fgcrodr_profile_prepare(LIS_SOLVER active,LIS_SOLVER fresh);
+        extern void lis_fgcrodr_profile_copy(LIS_SOLVER active,LIS_SOLVER fresh);
         extern LIS_INT lis_fgcrodr_validate_recycle(
                 LIS_SOLVER solver, LIS_REAL *orth_error,
                 LIS_REAL *relation_error);
+        /* Read-only serial CSR diagnostic; unsupported on MPI builds. */
+        extern LIS_INT lis_fgcrodr_validate_recycle_normwise(
+                LIS_SOLVER solver, LIS_REAL *orth_error,
+                LIS_REAL *relation_error, LIS_REAL *scaled_error,
+                LIS_REAL *abs_az_norm_max);
+        /* Internal single-column diagnostic used by the regression. */
+        extern LIS_INT lis_fgcrodr_normwise_relation_one(
+                LIS_MATRIX A, LIS_VECTOR z, LIS_VECTOR c,
+                LIS_VECTOR scratch, LIS_REAL *ratio,
+                LIS_REAL *abs_az_norm);
+        /* Internal overlap kernel; exposed for numerical regression only. */
+        extern LIS_INT lis_fgcrodr_flexible_overlap(
+                LIS_VECTOR *q, LIS_INT nq, LIS_VECTOR *z, LIS_INT nz,
+                LIS_SCALAR *f, LIS_INT ld, LIS_INT row_offset,
+                LIS_INT col_offset);
 
 
 
@@ -351,6 +383,12 @@ extern LIS_INT lis_fgcrodr_get_policy_stats(
   
 
 /************************************************/
+/* Experimental compatibility callback for fixed-diagonal Block FGMRES.
+ * user_data is a borrowed immutable LIS_VECTOR of finite nonzero inverse
+ * diagonal entries compatible with v and z. This symbol remains exported;
+ * it is not part of the stable solver-selection interface. */
+extern LIS_INT lis_bfg_diag_precon(LIS_INT direction,LIS_VECTOR v,LIS_VECTOR z,void *data);
+
 /* Exact right-nullspace projection */
 extern LIS_INT lis_solver_project_nullspace(LIS_SOLVER solver, LIS_VECTOR vector);
 
@@ -374,6 +412,9 @@ struct LIS_NEAR_NULLSPACE_COARSE_STRUCT
         LIS_SCALAR *coeff;
 
         LIS_INT ready;
+        LIS_INT balanced;
+        LIS_MATRIX matrix;
+        LIS_UNSIGNED_INT structure_generation,value_generation;
 };
 
 extern LIS_INT lis_solver_near_nullspace_coarse_setup(

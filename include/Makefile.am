@@ -3,7 +3,7 @@ nobase_include_HEADERS = lis_config.h lis.h lisf.h lis_abi.h \
 	lis_esolver_config.h \
 	lis_solver_capabilities.h lis_solver_options.h \
 	lis_omp_capacity.h lis_matrix_graph.h lis_matrix_split_view.h \
-	lis_matrix_materialize.h lis_matrix_operator.h
+	lis_matrix_materialize.h lis_matrix_operator.h lis_snapshot.h
 
 nobase_include_HEADERS += lis_krylov.h
 
@@ -21,3 +21,6 @@ EXTRA_DIST = lis_config_win.h \
 	lis_vector.h \
 	lislib.h \
 	mt19937ar.h
+
+nobase_include_HEADERS += lis_condense_core.h lis_condense_lis.h
+EXTRA_DIST += lis_camfamg_composite_core.h lis_embedding_norm_private.h

@@ -1,3 +1,67 @@
+Version 2.2.0 (December 13, 2026)
+
+  - Added an opt-in FEA profile selector and two CPU profiles for nonlinear structural problems (thanks to Rafal Brzegowy).
+  - Added block ILUT and additive Schwarz preconditioners with arena memory allocation (thanks to Caio Souza).
+  - Improved OpenMP scalability and block scheduling for incomplete LU factorizations (thanks to Rafal Brzegowy).
+  - Added strict input checks to reject duplicate off-diagonal entries within factor blocks (thanks to Rafal Brzegowy).
+  - Fixed a duplicate workspace allocation bug during sparse matrix assembly (thanks to Rafal Brzegowy).
+  - Added an opt-in OpenCL backend supporting single, double, and mixed precision solvers (thanks to Rafal Brzegowy).
+  - Added optional SELL matrix storage and block Krylov solvers for OpenCL execution (thanks to Rafal Brzegowy).
+  - Added explicit sparse and block preconditioners along with subspace recycling for OpenCL (thanks to Rafal Brzegowy).
+  - Added managed sparse matrix and solver sessions for external finite element applications (thanks to Rafal Brzegowy).
+  - Added certified preconditioning snapshot reuse and trial rollback lifecycles for nonlinear sequences (thanks to Rafal Brzegowy).
+
+Version 2.1.27 (December 8, 2026)
+
+  - Fixed an uninitialized memory read in lis_text2args() and dangling output pointers on failed preconditioner creation (thanks to Rafal Brzegowy).
+  - Added opt-in FP32 storage for ILUTP triangular factors while retaining FP64 arithmetic and inverse diagonals (thanks to Rafal Brzegowy).
+  - Added native block Krylov solvers (lis_solve_block_cg, lis_solve_block_fgmres) with Fortran bindings and DOF-class diagonal scaling (thanks to Rafal Brzegowy).
+  - Added a generalized LOBPCG eigensolver (lis_gesolve_lobpcg) and sparse matrix singularity diagnostics (lis_matrix_diagnose_singularity_v1) with Fortran bindings (thanks to Rafal Brzegowy).
+  - Added native KKT Schur preconditioners (ID 14 and -kkt_triangular 2) for saddle-point systems and balanced near-nullspace deflation (thanks to Rafal Brzegowy).
+  - Added native CSR structural union, split-triangular CSR import, and persistent affine CSR operators for evolving sparsity patterns (thanks to Rafal Brzegowy).
+  - Added adaptive preconditioner reuse policies, structural preconditioner reuse, Ruiz equilibration, and bounded native solver fallback with Fortran bindings (thanks to Rafal Brzegowy).
+  - Added cached OpenMP dependency-level scheduling for parallel numerical refresh and forward triangular substitution in symbolic ILUTP (-ilutp_reuse 2, 3, 4) (thanks to Rafal Brzegowy).
+  - Added opt-in native Nested Dissection ordering (-ilutp_md 2) and experimental group-aware multivector MFAMG with variable-width block Jacobi smoothing (thanks to Rafal Brzegowy).
+  - Added finite element quickstart profiles, benchmarks, and reference workflow examples covering contact, multiphysics, spectral analysis, and arc-length continuation (thanks to Rafal Brzegowy).
+
+Version 2.1.26 (November 29, 2026)
+
+  - Added opt-in symbolic full-LU factorization, minimum-degree ordering, and fixed-pattern numeric reuse (-ilutp_symbolic, -ilutp_md, -ilutp_reuse) (thanks to Rafal Brzegowy).
+  - Extended the native Krylov eigensolver with 64-bit physical vector indexing, explicit callback budgets, and overflow validation (thanks to Rafal Brzegowy).
+  - Enhanced MFAMG with independently owned interpolation bases, improved hierarchy reuse, and consistent composite preconditioner setup (thanks to Rafal Brzegowy).
+  - Introduced managed Schur complement sessions with physical residual certification and versioned session diagnostics for linear and generalized eigenvalue problems (thanks to Rafal Brzegowy).
+  - Improved callback error propagation and recovery across linear solvers and nested eigensolvers, preventing invalid iterations and uncertified results (thanks to Rafal Brzegowy).
+  - Fixed BiCGSTAB(l) solution reconstruction with nonzero initial guesses and rejected zero eigenvectors during eigenpair residual certification (thanks to Rafal Brzegowy).
+  - Corrected transformed Block GLI convergence checks and preconditioner ownership cleanup, and hardened cached CSR refresh and ILUC/ILUT entry selection (thanks to Rafal Brzegowy).
+  - Improved solver configuration consistency, installed-header macro protection, ABI v3 checks, and serial USER contract regression coverage (thanks to Rafal Brzegowy).
+  - Fixed a bug where the ILUT preconditioner retained the smallest entries when dropping entries exceeding lfil (thanks to Dmitri Naumov).
+
+Version 2.1.25 (November 25, 2026)
+
+  - Added an experimental opt-in MFAMG + native ILUTP composite preconditioner (-p mfamg_ilutp) with multiplicative residual correction and optional OpenMP ILUTP-RAS domain parallelism (thanks to Rafal Brzegowy).
+  - Added experimental Contact-Aware MFAMG (CA-MFAMG) integration with partition-aware aggregation, generic static condensation, and transactional Schur complement updates (thanks to Rafal Brzegowy).
+  - Added configurable terminal smoothing pass counts (LIS_MFAMG_SPARSE_TERMINAL_PASSES) for stalled MFAMG hierarchies (thanks to Rafal Brzegowy).
+  - Optimized limited-fill ILUTP factorization setup using a bounded top-k heap and clarified zero-based local factorization row diagnostics (thanks to Rafal Brzegowy).
+  - Optimized single-worker non-split CSR transposed matrix-vector multiplication by bypassing unnecessary OpenMP scratch allocation (thanks to Rafal Brzegowy).
+  - Fixed BSR 3x3 block scaling, symmetric diagonal scaling, Frobenius norm indexing, and OpenMP data races in transposed BSR SpMV (thanks to Rafal Brzegowy).
+  - Added an experimental ABI-neutral batched row callback API (lis_matrix_set_user_rows_batch) and enabled direct AUTO selection for serial row-only LIS_MATRIX_USER matrices (thanks to Rafal Brzegowy).
+  - Improved LIS_MATRIX_USER safety by validating row-count bounds during CSR conversion and supporting duplication of matrices without ghost maps or MPI commtables (thanks to Rafal Brzegowy).
+  - Propagated LIS_MATRIX_USER and preconditioner callback errors immediately across initial residual evaluation and Krylov solvers (CG, MINRES, BiCG, BiCR, BiCGSTAB, CGS, BiCGSafe, BiCRSafe, GCRO-DR) (thanks to Rafal Brzegowy).
+  - Fixed memory leaks and allocation error handling in matrix assembly and initialization, synchronized Automake FILECMD templates, and streamlined GitHub Actions PR checks (thanks to Rafal Brzegowy).
+
+Version 2.1.24 (November 17, 2026)
+
+  - Added OpenMP parallelization for MFAMG setup, Jacobi smoothing, and V-cycle prolongation, along with optional FP16 storage and Hybrid policy propagation (thanks to Rafal Brzegowy).
+  - Added per-solver MFAMG options (-mfamg_fine_agg_factor, -mfamg_vcycle_smooth_steps, -mfamg_deep_sibling_merge), transfer diagnostics, and an opt-in block-Schur terminal solver (thanks to Rafal Brzegowy).
+  - Added opt-in native ILUTP with dynamic column pivoting, bounded complete-fill LU, symmetric RCM ordering, and row or two-sided equilibration (thanks to Rafal Brzegowy).
+  - Added an experimental serial Restricted Additive Schwarz (RAS) preconditioner with OpenMP subdomain parallelization and approximate interface Schur correction (thanks to Rafal Brzegowy).
+  - Added optional intra-solve harmonic Ritz recycling (-fgcrodr_intra), normwise relation diagnostics, and blocked overlap dot-product optimization for FGCRO-DR (thanks to Rafal Brzegowy).
+  - Fixed several solver and normalization issues (FGMRES, FGCRO-DR, MFAMG) (thanks to Rafal Brzegowy).
+  - Introduced an experimental spectrum-aware Ritz-retention heuristic and enhanced restart stagnation handling in the native symmetric Krylov eigensolver (thanks to Rafal Brzegowy).
+  - Added snapshot export APIs (Matrix Market, DOF metadata CSVs), a generic FEA audit utility, and a native C out-of-memory test framework (thanks to Rafal Brzegowy).
+  - Improved memory safety, allocation-overflow checks, and error cleanup across sparse matrix, vector, ILU, and solver setup routines (thanks to Rafal Brzegowy).
+  - Consolidated GitHub Actions CI matrices for Linux and Windows MSYS2 UCRT64 builds and standardized code formatting in include/lis.h (thanks to Rafal Brzegowy).
+
 Version 2.1.23 (November 5, 2026)
 
   - Added unified extension API, BothEnds (-kwhich BE) selection mode, sorting suffixes (:ASC, :DESC), thresholded cyclic Jacobi sweeps, and hard-locking residual reuse for the native symmetric Krylov eigensolver (thanks to Rafal Brzegowy).

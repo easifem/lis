@@ -45,7 +45,16 @@
 #ifdef USE_MPI
 	#include <mpi.h>
 #endif
+#include <math.h>
 #include "lislib.h"
+
+#if defined(LIS_ENABLE_OPENCL) && \
+    !defined(_COMPLEX) && !defined(USE_COMPLEX) && \
+    !defined(_LONG__DOUBLE) && !defined(_LONG__LONG)
+#define LIS_OPENCL_BICGSTAB_ENABLED
+extern void lis_opencl_bicgstab_prepare(void);
+extern int lis_opencl_try_bicgstab(LIS_SOLVER solver,LIS_VECTOR r);
+#endif
 
 /***************************************************
  * Preconditioned BiConjugate Gradient STABilized  *
@@ -142,7 +151,7 @@ LIS_INT lis_bicgstab(LIS_SOLVER solver)
 	LIS_VECTOR r,rtld, t,p,v, s, phat, shat;
 	LIS_SCALAR alpha, beta, omega, rho, rho_old, tmpdot1, tmpdot2;
 	LIS_REAL   bnrm2, nrm2, tol, min_nrm2;
-	LIS_INT iter,maxiter,output,conv,maxiter_noimp,noimp_count;
+	LIS_INT err,iter,maxiter,output,conv,maxiter_noimp,noimp_count;
 	double time,ptime;
 
 	LIS_DEBUG_FUNC_IN;
@@ -176,6 +185,9 @@ LIS_INT lis_bicgstab(LIS_SOLVER solver)
 	lis_vector_set_all(0.0,s);
 	lis_vector_set_all(0.0,shat);
 
+#ifdef LIS_OPENCL_BICGSTAB_ENABLED
+	lis_opencl_bicgstab_prepare();
+#endif
 	/* Initial Residual */
 	if( lis_solver_get_initial_residual(solver,NULL,NULL,r,&bnrm2) )
 	{
@@ -183,6 +195,14 @@ LIS_INT lis_bicgstab(LIS_SOLVER solver)
 		return LIS_SUCCESS;
 	}
 	tol     = solver->tol;
+
+#ifdef LIS_OPENCL_BICGSTAB_ENABLED
+	if (lis_opencl_try_bicgstab(solver,r))
+	{
+		LIS_DEBUG_FUNC_OUT;
+		return LIS_SUCCESS;
+	}
+#endif
 
 	lis_solver_set_shadowresidual(solver,r,rtld);
 
@@ -231,11 +251,25 @@ LIS_INT lis_bicgstab(LIS_SOLVER solver)
 		
 		/* phat = M^-1 * p */
 		time = lis_wtime();
-		lis_psolve(solver, p, phat);
+		err=lis_psolve(solver, p, phat);
 		ptime += lis_wtime()-time;
+		if(err)
+		{
+			solver->retcode=err;
+			solver->iter=iter;
+			solver->ptime=ptime;
+			return err;
+		}
 
 		/* v = A * phat */
-		lis_matvec(A,phat,v);
+		err=lis_matvec(A,phat,v);
+		if(err)
+		{
+			solver->retcode=err;
+			solver->iter=iter;
+			solver->ptime=ptime;
+			return err;
+		}
 
 		/* tmpdot1 = <rtld,v> */
 		lis_vector_dot(rtld,v,&tmpdot1);
@@ -295,11 +329,25 @@ LIS_INT lis_bicgstab(LIS_SOLVER solver)
 
 		/* shat = M^-1 * s */
 		time = lis_wtime();
-		lis_psolve(solver, s, shat);
+		err=lis_psolve(solver, s, shat);
 		ptime += lis_wtime()-time;
+		if(err)
+		{
+			solver->retcode=err;
+			solver->iter=iter;
+			solver->ptime=ptime;
+			return err;
+		}
 
 		/* t = A * shat */
-		lis_matvec(A,shat,t);
+		err=lis_matvec(A,shat,t);
+		if(err)
+		{
+			solver->retcode=err;
+			solver->iter=iter;
+			solver->ptime=ptime;
+			return err;
+		}
 
 		/* tmpdot1 = <t,s> */
 		/* tmpdot2 = <t,t> */
@@ -1210,7 +1258,7 @@ LIS_INT lis_bicrstab(LIS_SOLVER solver)
 	LIS_VECTOR r,rtld, p, s, ap, ms, map, ams, z;
 	LIS_SCALAR alpha, beta, omega, rho, rho_old, tmpdot1, tmpdot2;
 	LIS_REAL bnrm2, nrm2, tol, min_nrm2;
-	LIS_INT iter,maxiter,output,conv,maxiter_noimp,noimp_count;
+	LIS_INT err,iter,maxiter,output,conv,maxiter_noimp,noimp_count;
 	double time,ptime;
 
 	LIS_DEBUG_FUNC_IN;
@@ -1226,6 +1274,7 @@ LIS_INT lis_bicrstab(LIS_SOLVER solver)
 	noimp_count   = 0;
 	min_nrm2      = LIS_SCALAR_MAX;
 	ptime   = 0.0;
+	iter    = 0;
 
 	rtld    = solver->work[0];
 	r       = solver->work[1];
@@ -1240,17 +1289,28 @@ LIS_INT lis_bicrstab(LIS_SOLVER solver)
 	/* Initial Residual */
 	if( lis_solver_get_initial_residual(solver,NULL,NULL,r,&bnrm2) )
 	{
+		if(solver->retcode!=LIS_SUCCESS)
+		{
+			solver->resid = NAN;
+			LIS_DEBUG_FUNC_OUT;
+			return solver->retcode;
+		}
 		LIS_DEBUG_FUNC_OUT;
 		return LIS_SUCCESS;
 	}
 	tol     = solver->tol;
+	/* The initial helper already normalized the nonzero residual. */
+	if(conv==LIS_CONV_COND_NRM2_R && isfinite(bnrm2) && bnrm2>0.0) nrm2 = 1.0;
+	else lis_solver_get_residual[conv](r,solver,&nrm2);
 
 	lis_solver_set_shadowresidual(solver,r,p);
 
-	lis_matvech(A,p,rtld);
+	err = lis_matvech(A,p,rtld);
+	if(err) goto callback_failure;
 	time = lis_wtime();
-	lis_psolve(solver, r, z);
+	err = lis_psolve(solver, r, z);
 	ptime += lis_wtime()-time;
+	if(err) goto callback_failure;
 	lis_vector_copy(z,p);
 	lis_vector_dot(rtld,z,&rho_old);
 	
@@ -1261,10 +1321,12 @@ LIS_INT lis_bicrstab(LIS_SOLVER solver)
 		/* tmpdot1 = <rtld,map>        */
 		/* alpha   = rho_old / tmpdot1 */
 		/* s       = r - alpha*ap      */
-		lis_matvec(A,p,ap);
+		err = lis_matvec(A,p,ap);
+		if(err) goto callback_failure;
 		time = lis_wtime();
-		lis_psolve(solver, ap, map);
+		err = lis_psolve(solver, ap, map);
 		ptime += lis_wtime()-time;
+		if(err) goto callback_failure;
 		lis_vector_dot(rtld,map,&tmpdot1);
 		alpha = rho_old / tmpdot1;
 		lis_vector_axpyz(-alpha,ap,r,s);
@@ -1294,7 +1356,8 @@ LIS_INT lis_bicrstab(LIS_SOLVER solver)
 		/* tmpdot2 = <ams,ams>         */
 		/* omega   = tmpdot1 / tmpdot2 */
 		lis_vector_axpyz(-alpha,map,z,ms);
-		lis_matvec(A,ms,ams);
+		err = lis_matvec(A,ms,ams);
+		if(err) goto callback_failure;
 		lis_vector_dot(ams,s,&tmpdot1);
 		lis_vector_dot(ams,ams,&tmpdot2);
 		omega   = tmpdot1 / tmpdot2;
@@ -1326,8 +1389,9 @@ LIS_INT lis_bicrstab(LIS_SOLVER solver)
 		/* z   = M^-1 * r */
 		/* rho = <rtld,z> */
 		time = lis_wtime();
-		lis_psolve(solver, r, z);
+		err = lis_psolve(solver, r, z);
 		ptime += lis_wtime()-time;
+		if(err) goto callback_failure;
 		lis_vector_dot(rtld,z,&rho);
 		if( rho==0.0 )
 		{
@@ -1370,6 +1434,14 @@ LIS_INT lis_bicrstab(LIS_SOLVER solver)
 	solver->resid     = nrm2;
 	LIS_DEBUG_FUNC_OUT;
 	return LIS_MAXITER;
+
+callback_failure:
+	solver->retcode = err;
+	solver->iter = iter;
+	solver->ptime = ptime;
+	solver->resid = nrm2;
+	LIS_DEBUG_FUNC_OUT;
+	return err;
 }
 
 #ifdef USE_QUAD_PRECISION
