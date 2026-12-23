@@ -300,6 +300,7 @@ extern LIS_Comm_f lis_comm_world_f;
 #define lis_vector_set_value_f F77_FUNC_(lis_vector_set_value_f, LIS_VECTOR_SET_VALUE_F) 
 #define lis_vector_set_values_f F77_FUNC_(lis_vector_set_values_f, LIS_VECTOR_SET_VALUES_F) 
 #define lis_vector_set_values2_f F77_FUNC_(lis_vector_set_values2_f, LIS_VECTOR_SET_VALUES2_F) 
+#define lis_vector_set_values_strided_f F77_FUNC_(lis_vector_set_values_strided_f, LIS_VECTOR_SET_VALUES_STRIDED_F)
 #define lis_vector_set_values3_f F77_FUNC_(lis_vector_set_values3_f, LIS_VECTOR_SET_VALUES3_F)
 #define lis_vector_set_values4_f F77_FUNC_(lis_vector_set_values4_f, LIS_VECTOR_SET_VALUES4_F)
 #define lis_vector_set_values5_f F77_FUNC_(lis_vector_set_values5_f, LIS_VECTOR_SET_VALUES5_F)
