@@ -378,6 +378,8 @@ INTEGER(LIS_INT), PARAMETER, PUBLIC :: LIS_ERR_OUT_OF_MEMORY = 3
 INTEGER(LIS_INT), PARAMETER, PUBLIC :: LIS_MAXITER = 4
 INTEGER(LIS_INT), PARAMETER, PUBLIC :: LIS_ERR_NOT_IMPLEMENTED = 5
 INTEGER(LIS_INT), PARAMETER, PUBLIC :: LIS_ERR_FILE_IO = 6
+INTEGER(LIS_INT), PARAMETER, PUBLIC :: LIS_ERR_ILUTP_BUDGET = 7
+INTEGER(LIS_INT), PARAMETER, PUBLIC :: LIS_HAS_BOUNDED_CPU_SCOPE = 1
 INTEGER(LIS_INT), PARAMETER, PUBLIC :: LIS_SINGULAR_ZERO_ROW = 1
 INTEGER(LIS_INT), PARAMETER, PUBLIC :: LIS_SINGULAR_ZERO_COLUMN = 2
 INTEGER(LIS_INT), PARAMETER, PUBLIC :: LIS_SINGULAR_MISSING_DIAG = 4
@@ -1133,6 +1135,7 @@ PUBLIC :: lis_solver_get_rhs_compatibility_tolerance
 PUBLIC :: lis_solver_set_near_nullspace
 PUBLIC :: lis_solver_set_near_nullspace_balanced
 PUBLIC :: lis_solver_set_mfamg_contact_partition
+PUBLIC :: lis_solver_set_mfamg_node_map
 PUBLIC :: lis_solver_clear_near_nullspace
 PUBLIC :: lis_solver_set_amg_coarse_basis
 PUBLIC :: lis_solver_clear_amg_coarse_basis
@@ -2992,6 +2995,15 @@ INTERFACE
     INTEGER(LIS_INT), OPTIONAL, INTENT(IN) :: partition(*)
     INTEGER(LIS_INT) :: ans
   END FUNCTION lis_solver_set_mfamg_contact_partition
+
+  FUNCTION lis_solver_set_mfamg_node_map(solver, nlocal, node) &
+    RESULT(ans) BIND(C, NAME="lis_solver_set_mfamg_node_map")
+    IMPORT
+    TYPE(LIS_SOLVER), VALUE :: solver
+    INTEGER(LIS_INT), VALUE :: nlocal
+    INTEGER(LIS_INT), INTENT(IN) :: node(*)
+    INTEGER(LIS_INT) :: ans
+  END FUNCTION lis_solver_set_mfamg_node_map
 
   FUNCTION lis_solver_clear_near_nullspace(solver) &
     RESULT(ans) BIND(C, NAME="lis_solver_clear_near_nullspace")

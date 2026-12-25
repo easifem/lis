@@ -83,7 +83,7 @@ extern "C" {
 #endif
 
 /**************************************/
-#define LIS_VERSION	"2.2.0"
+#define LIS_VERSION	"2.2.1"
 /**************************************/
 #include <stdio.h>
 #ifdef USE_COMPLEX
@@ -1047,6 +1047,14 @@ typedef LIS_INT (*LIS_SOLVER_CONVERGENCE_CALLBACK)(
 	LIS_INT residual_kind,
 	void *user_data);
 
+/* Experimental bounded ILUTP option state. Use lis_solver_set_option,
+ * not direct writes. Explicit options replace the entire legacy env group. */
+typedef struct {
+    uint64_t budget;
+    double drop_l, drop_u, store_l; /* -1: inherit uniform drop / zero storage */
+    unsigned int configured, consistent_drop, fast, threads, direct_csr, arena_target;
+} LIS_ILUTP_MEMORY_OPTIONS;
+
 struct LIS_SOLVER_STRUCT
 {
 	LIS_MATRIX A,Ah;
@@ -1240,6 +1248,19 @@ struct LIS_SOLVER_STRUCT
 	/* Experimental per-solver setup policy, appended to preserve offsets. */
 	LIS_INT ilut_ras_view, mfamg_galerkin_cache_mib;
 	LIS_INT sequence_precon_ilut_ras_view, sequence_precon_mfamg_galerkin_cache_mib;
+	/* Opt-in local nonlinear terminal correction, appended for existing offsets. */
+	LIS_INT mfamg_terminal_spai, sequence_precon_mfamg_terminal_spai;
+    /* Appended experimental memory controls; no LIS_OPTIONS_LEN change. */
+    LIS_ILUTP_MEMORY_OPTIONS ilutp_memory, sequence_precon_ilutp_memory;
+    LIS_INT krylov_lazy; /* -1: legacy environment; 0 eager; 1 lazy FP64 CPU/OpenCL */
+    uint64_t opencl_krylov_lazy_max_bytes; /* 0: unlimited */
+    unsigned int opencl_krylov_lazy_cap_configured; /* distinguish explicit 0 from legacy */
+    /* MFAMG smoothed aggregation: 0 off, 1..4 Chebyshev smoother degree. */
+    LIS_INT mfamg_smoothed_aggregation, sequence_precon_mfamg_smoothed_aggregation;
+    LIS_INT *mfamg_node_map; /* owned; see lis_solver_set_mfamg_node_map */
+    LIS_INT mfamg_node_map_n, mfamg_node_map_block;
+    LIS_INT projected_maxiter; /* -1 automatic, 0 off */
+    LIS_INT mfamg_sa_refresh; /* keep aggregates when only values change */
 };
 typedef struct LIS_SOLVER_STRUCT *LIS_SOLVER;
 
@@ -1803,6 +1824,12 @@ extern LIS_INT lis_vector_export_real64_tolerant(
 	/* Equal labels may aggregate; differing labels define contact boundaries. */
 	extern LIS_INT lis_solver_set_mfamg_contact_partition(LIS_SOLVER solver,
 		LIS_INT nlocal, const LIS_INT *partition);
+	/* Mesh node of every equation, for smoothed-aggregation MFAMG when nodes
+	 * have different numbers of free unknowns. Labels are arbitrary; a negative
+	 * one is a node of its own. nlocal=0 with NULL clears the map. A map whose
+	 * length differs from the matrix is ignored. */
+	extern LIS_INT lis_solver_set_mfamg_node_map(LIS_SOLVER solver,
+		LIS_INT nlocal, const LIS_INT *node);
 	extern LIS_INT lis_solver_clear_near_nullspace(LIS_SOLVER solver);
 	/* Optional MFAMG interpolation basis. Copies caller vectors independently
 	 * of mathematical near-nullspace. With no explicit basis, MFAMG retains
@@ -2271,6 +2298,9 @@ extern void lis_gesolve_matrix_session_destroy(
 #define LIS_MAXITER 4
 #define LIS_ERR_NOT_IMPLEMENTED	5
 #define LIS_ERR_FILE_IO	6
+/* Experimental incomplete ILUTP retained-slot limit (not allocation failure). */
+#define LIS_ERR_ILUTP_BUDGET 7
+#define LIS_HAS_BOUNDED_CPU_SCOPE 1
 
 
 #if 1
